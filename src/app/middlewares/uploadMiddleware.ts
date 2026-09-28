@@ -64,3 +64,30 @@ export const uploadCalendar = multer({
   },
   fileFilter: calendarCsvFilter,
 });
+
+const schoolMaterialFilter = (
+  _req: Request,
+  file: Express.Multer.File,
+  cb: multer.FileFilterCallback
+) => {
+  const allowedMimeTypes = [
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  ];
+
+  if (allowedMimeTypes.includes(file.mimetype) || file.originalname.toLowerCase().endsWith('.doc') || file.originalname.toLowerCase().endsWith('.docx') || file.originalname.toLowerCase().endsWith('.pdf')) {
+    cb(null, true);
+  } else {
+    cb(new Error(`Tipo de arquivo inválido (${file.mimetype}). Apenas Word e PDF são permitidos.`));
+  }
+};
+
+export const uploadSchoolMaterial = multer({
+  storage,
+  limits: {
+    fileSize: 10 * 1024 * 1024, // 10MB
+  },
+  fileFilter: schoolMaterialFilter,
+});
+

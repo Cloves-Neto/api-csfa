@@ -49,14 +49,43 @@ schoolMaterialRouter.get("/", async (req, res) => {
     }
 });
 
+// Listagem administrativa (para o CMS)
+schoolMaterialRouter.get("/admin", authMiddleware as any, schoolMaterialMgmtRoles, async (req, res) => {
+    try {
+        const materials = await prisma.schoolMaterial.findMany({
+            orderBy: [{ academicYear: "desc" }, { segment: "asc" }, { grade: "asc" }],
+            include: {
+                uploadedBy: {
+                    select: {
+                        firstName: true,
+                        lastName: true
+                    }
+                }
+            }
+        });
+        return res.json(materials);
+    } catch (error) {
+        return res.status(500).json({ message: "Erro ao buscar listas de materiais (admin)." });
+    }
+});
+
 // Criar material (ADMIN, COORDENACAO, SECRETARIA)
-schoolMaterialRouter.post("/", authMiddleware, requireRoles("ADMIN", "COORDENACAO", "SECRETARIA"), async (req: CustomRequest, res) => {
+schoolMaterialRouter.post("/", authMiddleware as any, requireRoles("ADMIN", "COORDENACAO", "SECRETARIA"), async (req: CustomRequest, res) => {
     try {
         const { title, academicYear, segment, grade, fileUrl } = req.body;
 
         if (!title || !academicYear || !segment || !grade || !fileUrl) {
             return res.status(400).json({ message: "Campos obrigatórios ausentes." });
         }
+
+        // Regra de negócio: Deletar antigo material do mesmo segmento e ano para não duplicar
+        await prisma.schoolMaterial.deleteMany({
+            where: {
+                academicYear: Number(academicYear),
+                segment: segment,
+                grade: grade
+            }
+        });
 
         const material = await prisma.schoolMaterial.create({
             data: {
@@ -66,6 +95,7 @@ schoolMaterialRouter.post("/", authMiddleware, requireRoles("ADMIN", "COORDENACA
                 grade,
                 fileUrl,
                 isActive: true,
+                uploadedById: req.user.id
             },
         });
 

@@ -97,6 +97,37 @@ export class UploadController {
       });
     }
   }
+  /**
+   * Endpoint específico para upload de Listas de Material Escolar
+   * POST /upload/school-material
+   */
+  async handleSchoolMaterial(req: Request, res: Response): Promise<Response> {
+    try {
+      if (!req.file) {
+        return res.status(400).json({
+          success: false,
+          error: "Nenhum arquivo enviado no campo 'file'.",
+        });
+      }
+
+      const result = await uploadService.uploadFile({
+        file: req.file,
+        folder: "school_materials",
+      });
+
+      return res.status(201).json({
+        success: true,
+        data: result,
+      });
+    } catch (error: any) {
+      console.error("Erro no UploadController (SchoolMaterial):", error);
+      return res.status(500).json({
+        success: false,
+        error: error.message || "Erro interno ao processar upload de material escolar.",
+      });
+    }
+  }
 }
 
 export const uploadController = new UploadController();
+

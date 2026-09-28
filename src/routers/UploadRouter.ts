@@ -29,4 +29,14 @@ UploadRouter.post(
   uploadController.handlePost.bind(uploadController)
 );
 
+import { uploadSchoolMaterial } from "../app/middlewares/uploadMiddleware";
+
+// Rota específica para Lista de Material Escolar
+UploadRouter.post(
+  "/school-material",
+  authMiddleware as any,
+  uploadSchoolMaterial.single("file"),
+  uploadController.handleSchoolMaterial.bind(uploadController)
+);
+
 export default UploadRouter;

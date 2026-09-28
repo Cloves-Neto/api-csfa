@@ -58,6 +58,7 @@ model User {
   notificationReads NotificationRead[]
   auditLogs      AuditLog[]
   submissionHistories ContactSubmissionHistory[]
+  uploadedSchoolMaterials SchoolMaterial[] @relation("UserUploadedSchoolMaterial")
 
   coordinatorId  String?
   coordinator    User?            @relation("CoordinatorToProfessor", fields: [coordinatorId], references: [id])
@@ -160,6 +161,8 @@ model SchoolMaterial {
   grade        String   // Ex: "1º Ano", "Maternal II", "3ª Série EM"
   fileUrl      String
   isActive     Boolean  @default(true)
+  uploadedById String?
+  uploadedBy   User?    @relation("UserUploadedSchoolMaterial", fields: [uploadedById], references: [id], onDelete: SetNull)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

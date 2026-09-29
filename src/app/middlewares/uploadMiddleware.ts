@@ -7,8 +7,8 @@ const storage = multer.memoryStorage();
 // Limite padrão de 50MB para imagens e mídias
 const MAX_MEDIA_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 
-// Limite expandido de 150MB para importação de calendários e arquivos pesados
-const MAX_CALENDAR_FILE_SIZE = 150 * 1024 * 1024; // 150MB
+// Limite expandido de 200MB para importação de calendários e arquivos pesados
+const MAX_CALENDAR_FILE_SIZE = 200 * 1024 * 1024; // 200MB
 
 const mediaFilter = (
   _req: Request,

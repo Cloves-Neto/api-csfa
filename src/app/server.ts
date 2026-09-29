@@ -42,7 +42,16 @@ app.use("/school-materials", schoolMaterialRouter);
 app.use("/contact", contactRouter);
 app.use("/careers", contactRouter);
 app.use("/admissions", contactRouter);
-app.use("/", PostsRouter); // Compatibilidade legado
+
+// Rota de Health Check (Uptime & Render Keep-Alive)
+app.get("/health", (req, res) => {
+  res.status(200).json({ status: "ok", timestamp: new Date() });
+});
+
+// Bloqueia a raiz para evitar vazamento de dados
+app.get("/", (req, res) => {
+  res.status(200).json({ message: "API CSFA Operacional" });
+});
 
 const PORT = process.env.PORT || 8080;
 

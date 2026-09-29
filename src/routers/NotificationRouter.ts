@@ -3,8 +3,20 @@ import { authMiddleware, type CustomRequest } from "../app/middlewares/authMiddl
 import { requireRoles } from "../app/middlewares/rbacMiddleware";
 import { NotificationService } from "../app/services/NotificationService";
 import { AuditLogService } from "../app/services/AuditLogService";
+import { SseManager } from "../app/services/SseManager";
 
 const notificationRouter = Router();
+
+// Stream SSE para notificações em tempo real
+notificationRouter.get("/stream", authMiddleware, (req: CustomRequest, res) => {
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders();
+
+    const userId = req.user.id;
+    SseManager.addClient(userId, res);
+});
 
 // Listar notificações do usuário logado
 notificationRouter.get("/", authMiddleware, async (req: CustomRequest, res) => {
@@ -51,7 +63,7 @@ notificationRouter.get("/history", authMiddleware, requireRoles("ADMIN", "COORDE
 // Criar nova notificação (ADMIN, COORDENACAO, SECRETARIA)
 notificationRouter.post("/", authMiddleware, requireRoles("ADMIN", "COORDENACAO", "SECRETARIA"), async (req: CustomRequest, res) => {
     try {
-        const { title, message, type, targetUserId, targetRole, isGlobal, actionUrl, attachmentUrl, attachmentType } = req.body;
+        const { title, message, type, targetUserId, targetRoles, isGlobal, actionUrl, attachmentUrl, attachmentType } = req.body;
 
         if (!title || !message) {
             return res.status(400).json({ message: "Título e mensagem são obrigatórios." });
@@ -62,7 +74,7 @@ notificationRouter.post("/", authMiddleware, requireRoles("ADMIN", "COORDENACAO"
             message,
             type,
             targetUserId: targetUserId || null,
-            targetRole: targetRole || null,
+            targetRoles: Array.isArray(targetRoles) ? targetRoles : (targetRoles ? [targetRoles] : []),
             isGlobal: isGlobal || false,
             senderId: req.user.id,
             actionUrl,
@@ -74,7 +86,7 @@ notificationRouter.post("/", authMiddleware, requireRoles("ADMIN", "COORDENACAO"
             userId: req.user.id,
             action: "SEND_NOTIFICATION",
             module: "NOTIFICATIONS",
-            details: `Notificação enviada: "${title}" para ${targetUserId ? `usuário ${targetUserId}` : targetRole ? `perfil ${targetRole}` : "todos"}`,
+            details: `Notificação enviada: "${title}" para ${targetUserId ? `usuário ${targetUserId}` : (targetRoles && targetRoles.length > 0) ? `perfis ${targetRoles.join(', ')}` : "todos"}`,
             ipAddress: req.ip,
         });
 

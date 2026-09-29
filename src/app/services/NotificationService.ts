@@ -1,10 +1,10 @@
 import PrismaSinglentonConnection from "../../infrastructure/database/prisma/prismaSinglentonConnecion";
+import { SseManager } from "./SseManager";
 
 export class NotificationService {
     private static readonly prisma = PrismaSinglentonConnection.getConnection();
 
     static async listForUser(userId: string) {
-        // Obter o role do usuário para verificar targetRole
         const user = await this.prisma.user.findUnique({
             where: { id: userId },
             select: { role: true },
@@ -15,7 +15,7 @@ export class NotificationService {
             where: {
                 OR: [
                     { targetUserId: userId },
-                    { targetRole: userRole },
+                    { targetRoles: { has: userRole } },
                     { isGlobal: true },
                 ],
             },
@@ -37,7 +37,6 @@ export class NotificationService {
             },
         });
 
-        // Mapear o isRead dinamicamente baseado na tabela de reads
         return notifications.map(notif => {
             const isRead = notif.reads.length > 0;
             const { reads, ...rest } = notif;
@@ -49,7 +48,6 @@ export class NotificationService {
     }
 
     static async markAsRead(notificationId: string, userId: string) {
-        // Usa upsert para não dar erro se já existir
         return await this.prisma.notificationRead.upsert({
             where: {
                 notificationId_userId: { notificationId, userId }
@@ -69,12 +67,11 @@ export class NotificationService {
         });
         const userRole = user?.role || "PROFESSOR";
 
-        // Buscar todas as notificações aplicáveis a esse usuário
         const unreadNotifs = await this.prisma.notification.findMany({
             where: {
                 OR: [
                     { targetUserId: userId },
-                    { targetRole: userRole },
+                    { targetRoles: { has: userRole } },
                     { isGlobal: true },
                 ],
                 NOT: {
@@ -86,7 +83,6 @@ export class NotificationService {
             select: { id: true }
         });
 
-        // Inserir na tabela NotificationRead
         if (unreadNotifs.length > 0) {
             await this.prisma.notificationRead.createMany({
                 data: unreadNotifs.map(n => ({
@@ -104,27 +100,62 @@ export class NotificationService {
         message: string;
         type?: "INFO" | "WARNING" | "SUCCESS" | "DANGER";
         targetUserId?: string | null;
-        targetRole?: string | null;
+        targetRoles?: string[];
         isGlobal?: boolean;
         senderId: string;
         actionUrl?: string;
         attachmentUrl?: string;
         attachmentType?: string;
     }) {
-        return await this.prisma.notification.create({
+        const notification = await this.prisma.notification.create({
             data: {
                 title: data.title,
                 message: data.message,
                 type: data.type || "INFO",
                 targetUserId: data.targetUserId || null,
-                targetRole: data.targetRole || null,
+                targetRoles: data.targetRoles || [],
                 isGlobal: data.isGlobal || false,
                 senderId: data.senderId,
                 actionUrl: data.actionUrl ?? null,
                 attachmentUrl: data.attachmentUrl ?? null,
                 attachmentType: data.attachmentType ?? null,
             },
+            include: {
+                sender: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        email: true,
+                    },
+                }
+            }
         });
+
+        // Resolve target users for SSE
+        let targetUserIds: string[] | undefined;
+
+        if (!notification.isGlobal) {
+            targetUserIds = [];
+            if (notification.targetUserId) {
+                targetUserIds.push(notification.targetUserId);
+            }
+            if (notification.targetRoles.length > 0) {
+                // Find all users with these roles
+                const users = await this.prisma.user.findMany({
+                    where: { role: { in: notification.targetRoles as any[] } },
+                    select: { id: true }
+                });
+                users.forEach(u => targetUserIds!.push(u.id));
+            }
+            // deduplicate
+            targetUserIds = Array.from(new Set(targetUserIds));
+        }
+
+        // Emit SSE event
+        SseManager.notifyUsers(notification, targetUserIds);
+
+        return notification;
     }
 
     static async listSent(senderId: string, isAdmin: boolean) {

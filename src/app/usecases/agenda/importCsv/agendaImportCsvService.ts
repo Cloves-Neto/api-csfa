@@ -125,6 +125,22 @@ export class AgendaImportCsvService {
         return;
       }
 
+      // Validação de regras de negócio de data
+      const now = new Date();
+      const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+      
+      // Se for passado, ignora
+      if (parsedDate < today) {
+        errors.push(`Linha ${lineNum}: Data passada ignorada (${rawDate}).`);
+        return;
+      }
+
+      // Se for maior que o ano seguinte, ignora
+      if (parsedDate.getUTCFullYear() > now.getFullYear() + 1) {
+        errors.push(`Linha ${lineNum}: Data excede o limite do ano seguinte ignorada (${rawDate}).`);
+        return;
+      }
+
       const rawType = (row.type || row.tipo || row.categoria || "EVENTO").toLowerCase();
       const mappedType = typeMapping[rawType] || "EVENTO";
 

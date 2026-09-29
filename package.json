@@ -23,6 +23,7 @@
     "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
     "csv-parser": "^3.2.1",
+    "date-holidays": "^3.37.0",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "helmet": "^8.3.0",

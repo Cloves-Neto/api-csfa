@@ -42,4 +42,22 @@ export default class AgendaGetterController {
             return res.status(500).json({ message: e.message || "Erro ao buscar evento." });
         }
     }
+
+    public async getCategories(req: Request, res: Response) {
+        return res.status(200).json({
+            data: [
+                { id: "ACADEMICO", label: "Acadêmico" },
+                { id: "ESPORTIVO", label: "Esportes" },
+                { id: "REUNIAO", label: "Institucional" },
+                { id: "EVENTO", label: "Eventos" },
+                { id: "FERIADO", label: "Feriado" }
+            ]
+        });
+    }
+
+    public getServerTime(req: Request, res: Response) {
+        return res.status(200).json({
+            data: new Date().toISOString()
+        });
+    }
 }

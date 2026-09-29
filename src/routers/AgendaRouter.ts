@@ -31,6 +31,8 @@ AgendaRouter.post(
 );
 
 // Rotas Públicas (Leitura no Portal)
+AgendaRouter.get("/server-time", agendaGetterController.getServerTime.bind(agendaGetterController));
+AgendaRouter.get("/categories", agendaGetterController.getCategories.bind(agendaGetterController));
 AgendaRouter.get("/", agendaGetterController.getAll.bind(agendaGetterController));
 AgendaRouter.get("/:id", agendaGetterController.getById.bind(agendaGetterController));
 

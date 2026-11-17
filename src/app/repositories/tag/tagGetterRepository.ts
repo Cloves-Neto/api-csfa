@@ -8,6 +8,11 @@ export class TagGetterRepository {
         try {
             const tags = await this.prisma.tag.findMany({
                 orderBy: { name: "asc" },
+                include: {
+                    _count: {
+                        select: { posts: true },
+                    },
+                },
             });
             return tags as unknown as ITagProps[];
         } catch (e) {
@@ -20,6 +25,11 @@ export class TagGetterRepository {
         try {
             const tag = await this.prisma.tag.findUnique({
                 where: { id },
+                include: {
+                    _count: {
+                        select: { posts: true },
+                    },
+                },
             });
             return (tag as unknown as ITagProps) || null;
         } catch (e) {

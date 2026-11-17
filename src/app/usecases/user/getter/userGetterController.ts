@@ -19,7 +19,7 @@ export default class UserGetterController {
                 role: role ? (String(role).toUpperCase() as UserRole) : undefined,
                 status: status ? (String(status).toUpperCase() as UserStatus) : undefined,
                 page: page ? Number(page) : 1,
-                limit: limit ? Number(limit) : 10,
+                limit: limit ? Number(limit) : 100,
             });
 
             return res.status(200).json({

@@ -32,7 +32,10 @@ export class PostUpdaterRepository {
             if (data.published !== undefined) {
                 updateData.published = data.published;
                 if (data.published) {
+                    updateData.status = "PUBLISHED";
                     updateData.publishedAt = new Date();
+                } else {
+                    updateData.status = "DRAFT";
                 }
             }
 
@@ -79,6 +82,7 @@ export class PostUpdaterRepository {
                 where: { id },
                 data: {
                     published: nextPublished,
+                    status: nextPublished ? "PUBLISHED" : "DRAFT",
                     publishedAt: nextPublished ? new Date() : null,
                 },
                 include: {

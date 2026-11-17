@@ -5,8 +5,8 @@ import { AuditLogService } from "../app/services/AuditLogService";
 
 const logRouter = Router();
 
-// Apenas ADMIN tem acesso à rota de logs
-logRouter.get("/", authMiddleware, requireRoles("ADMIN"), async (req: CustomRequest, res) => {
+// Apenas ADMIN e TI têm acesso à rota de logs
+logRouter.get("/", authMiddleware, requireRoles("ADMIN", "TI"), async (req: CustomRequest, res) => {
     try {
         const { limit, page, module: mod, action } = req.query;
         const logs = await AuditLogService.list({

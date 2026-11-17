@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import type PostCreatorService from "./postCreatorService";
-import PostCreatorServiceImpl from "./PostCreatorServiceImpl";
+import PostCreatorServiceImpl from "./postCreatorServiceImpl";
 import type { CustomRequest } from "../../../middlewares/authMiddleware";
 
 export default class PostCreatorController {
@@ -23,6 +23,9 @@ export default class PostCreatorController {
                 return res.status(400).json({ message: "Autor é obrigatório." });
             }
 
+            const isProfessor = req.user?.role === "PROFESSOR";
+            const finalPublished = isProfessor ? false : Boolean(published);
+
             const post = await this.service.create({
                 title,
                 content,
@@ -31,7 +34,7 @@ export default class PostCreatorController {
                 coverImageId: coverImageId ?? null,
                 isEvent: Boolean(isEvent),
                 authorId,
-                published: Boolean(published),
+                published: finalPublished,
                 tagIds,
             });
 

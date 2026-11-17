@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import type PostUpdaterService from "./postUpdaterService";
-import PostUpdaterServiceImpl from "./PostUpdaterServiceImpl";
+import PostUpdaterServiceImpl from "./postUpdaterServiceImpl";
 
 export default class PostUpdaterController {
     private service: PostUpdaterService;
@@ -17,6 +17,8 @@ export default class PostUpdaterController {
             }
 
             const { title, content, slug, excerpt, coverImageId, isEvent, published, tagIds } = req.body;
+            const isProfessor = (req as any).user?.role === "PROFESSOR";
+            const finalPublished = isProfessor ? false : published;
 
             const updated = await this.service.update(id, {
                 title,
@@ -25,7 +27,7 @@ export default class PostUpdaterController {
                 excerpt,
                 coverImageId,
                 isEvent,
-                published,
+                published: finalPublished,
                 tagIds,
             });
 

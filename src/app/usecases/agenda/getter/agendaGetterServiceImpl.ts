@@ -25,7 +25,7 @@ export default class AgendaGetterServiceImpl implements AgendaGetterService {
             
             const allHolidays = [...holidaysThisYear, ...holidaysNextYear];
             
-            const holidayEvents: IAgendaProps[] = allHolidays.map((h: any) => ({
+            let holidayEvents: IAgendaProps[] = allHolidays.map((h: any) => ({
                 id: `holiday-${h.date}`,
                 title: h.name,
                 description: h.type === 'public' ? 'Feriado Nacional/Estadual' : 'Data Comemorativa',
@@ -37,6 +37,23 @@ export default class AgendaGetterServiceImpl implements AgendaGetterService {
                 createdAt: new Date(),
                 updatedAt: new Date()
             }));
+
+            if (filters?.search) {
+                const term = filters.search.trim().toLowerCase();
+                holidayEvents = holidayEvents.filter((h) =>
+                    h.title.toLowerCase().includes(term) ||
+                    (h.location && h.location.toLowerCase().includes(term)) ||
+                    (h.description && h.description.toLowerCase().includes(term))
+                );
+            }
+
+            if (filters?.type) {
+                holidayEvents = holidayEvents.filter((h) => h.type === filters.type);
+            }
+
+            if (filters?.status) {
+                holidayEvents = holidayEvents.filter((h) => h.status === filters.status);
+            }
 
             // Combinar e ordenar
             const combined = [...events, ...holidayEvents].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());

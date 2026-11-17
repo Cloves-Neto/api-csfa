@@ -22,8 +22,8 @@ dotenv.config();
 const app = express();
 
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "25mb" }));
+app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
 // Routers
 app.use("/auth", AuthRouter);
@@ -53,6 +53,20 @@ app.get("/", (req, res) => {
   res.status(200).json({ message: "API CSFA Operacional" });
 });
 
+// Middleware de erro global (captura erros de Multer e outros)
+app.use((err: any, req: any, res: any, next: any) => {
+  if (err) {
+    const status = err.code === "LIMIT_FILE_SIZE" || err.name === "MulterError" || err.message?.includes("Apenas") || err.message?.includes("inválido")
+      ? 400
+      : err.status || 400;
+    return res.status(status).json({
+      error: err.message || "Erro na requisição.",
+      message: err.message || "Erro na requisição.",
+    });
+  }
+  next();
+});
+
 const PORT = process.env.PORT || 8080;
 
 async function bootstrap() {
@@ -60,16 +74,15 @@ async function bootstrap() {
     const prisma = PrismaSinglentonConnection.getConnection();
     await prisma.$connect();
     console.log("🟢 Conexão com o banco de dados (Prisma) estabelecida com sucesso.");
-
-    app.listen(PORT, () => {
-      console.log(`🚀 Servidor rodando na porta ${PORT}`);
-      // Inicia as rotinas automáticas (Cronjobs)
-      CronManager.start();
-    });
   } catch (error) {
-    console.error("🔴 Erro ao inicializar o servidor:", error);
-    process.exit(1);
+    console.warn("⚠️ Aviso: Não foi possível conectar ao banco de dados na inicialização (verifique se o PostgreSQL/Docker está rodando e o .env configurado).");
   }
+
+  app.listen(PORT, () => {
+    console.log(`🚀 Servidor rodando na porta ${PORT}`);
+    // Inicia as rotinas automáticas (Cronjobs)
+    CronManager.start();
+  });
 }
 
 bootstrap();

@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type BannerUpdaterService from "./bannerUpdaterService";
 import BannerUpdaterServiceImpl from "./bannerUpdaterServiceImpl";
+import { AuditLogService } from "../../../services/AuditLogService";
 
 export default class BannerUpdaterController {
     private service: BannerUpdaterService;
@@ -53,7 +54,6 @@ export default class BannerUpdaterController {
 
             const currentUserId = (req as any).user?.id;
             if (currentUserId) {
-                const { AuditLogService } = require("../../../../services/AuditLogService");
                 await AuditLogService.log({
                     userId: currentUserId,
                     action: "UPDATE_BANNER_STATUS",

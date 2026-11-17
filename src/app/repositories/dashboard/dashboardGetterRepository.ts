@@ -6,11 +6,15 @@ export class DashboardGetterRepository {
 
     public async getMetrics(): Promise<IDashboardStatsProps> {
         try {
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
             const [
                 totalPosts,
                 publishedPosts,
                 totalEvents,
                 confirmedEvents,
+                upcomingEvents,
                 totalBanners,
                 activeBanners,
                 totalUsers,
@@ -23,6 +27,12 @@ export class DashboardGetterRepository {
                 this.prisma.post.count({ where: { published: true } }),
                 this.prisma.agendaEvent.count(),
                 this.prisma.agendaEvent.count({ where: { status: "CONFIRMADO" } }),
+                this.prisma.agendaEvent.count({
+                    where: {
+                        status: { not: "CANCELADO" },
+                        date: { gte: today },
+                    },
+                }),
                 this.prisma.banner.count(),
                 this.prisma.banner.count({ where: { isActive: true } }),
                 this.prisma.user.count(),
@@ -41,7 +51,7 @@ export class DashboardGetterRepository {
                 events: {
                     total: totalEvents,
                     confirmed: confirmedEvents,
-                    upcoming: confirmedEvents,
+                    upcoming: upcomingEvents,
                 },
                 banners: {
                     total: totalBanners,

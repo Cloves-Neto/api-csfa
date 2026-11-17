@@ -69,8 +69,8 @@ schoolMaterialRouter.get("/admin", authMiddleware as any, schoolMaterialMgmtRole
     }
 });
 
-// Criar material (ADMIN, COORDENACAO, SECRETARIA)
-schoolMaterialRouter.post("/", authMiddleware as any, requireRoles("ADMIN", "COORDENACAO", "SECRETARIA"), async (req: CustomRequest, res) => {
+// Criar material (ADMIN, COORDENACAO, SECRETARIA, TI)
+schoolMaterialRouter.post("/", authMiddleware as any, schoolMaterialMgmtRoles, async (req: CustomRequest, res) => {
     try {
         const { title, academicYear, segment, grade, fileUrl } = req.body;
 
@@ -114,7 +114,7 @@ schoolMaterialRouter.post("/", authMiddleware as any, requireRoles("ADMIN", "COO
 });
 
 // Deletar material
-schoolMaterialRouter.delete("/:id", authMiddleware, requireRoles("ADMIN", "COORDENACAO", "SECRETARIA"), async (req: CustomRequest, res) => {
+schoolMaterialRouter.delete("/:id", authMiddleware as any, schoolMaterialMgmtRoles, async (req: CustomRequest, res) => {
     try {
         const id = String(req.params.id);
         await prisma.schoolMaterial.delete({

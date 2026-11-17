@@ -1,21 +1,24 @@
 import PrismaSinglentonConnection from "../../infrastructure/database/prisma/prismaSinglentonConnecion";
 
 export interface LogParams {
-    userId?: string | undefined;
+    userId?: string | null | undefined;
     action: string;
     module: "AUTH" | "POSTS" | "BANNERS" | "AGENDA" | "USERS" | "NOTIFICATIONS" | "PERMISSIONS" | "SYSTEM";
     details?: string | undefined;
     ipAddress?: string | undefined;
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export class AuditLogService {
     private static readonly prisma = PrismaSinglentonConnection.getConnection();
 
     static async log(params: LogParams) {
         try {
+            const safeUserId = params.userId && UUID_REGEX.test(params.userId) ? params.userId : null;
             return await this.prisma.auditLog.create({
                 data: {
-                    userId: params.userId ?? null,
+                    userId: safeUserId,
                     action: params.action,
                     module: params.module,
                     details: params.details ?? null,

@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type UserCreatorService from "./userCreatorService";
 import UserCreatorServiceImpl from "./userCreatorServiceImpl";
+import { AuditLogService } from "../../../services/AuditLogService";
 
 export default class UserCreatorController {
     private service: UserCreatorService;
@@ -36,7 +37,6 @@ export default class UserCreatorController {
 
             const currentUserId = (req as any).user?.id;
             if (currentUserId) {
-                const { AuditLogService } = require("../../../../services/AuditLogService");
                 await AuditLogService.log({
                     userId: currentUserId,
                     action: "CREATE_USER",

@@ -40,7 +40,7 @@ export class BannerExpirationJob {
 
           // Registra a ação no AuditLog
           await AuditLogService.log({
-            userId: "SYSTEM_CRON", // Usuário de sistema para ações automáticas
+            userId: null, // Ação automática de sistema
             action: "AUTO_EXPIRE_BANNER",
             module: "BANNERS",
             details: `O sistema expirou automaticamente ${expiredBanners.length} banner(s). IDs: ${expiredIds.join(", ")}`,

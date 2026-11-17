@@ -13,10 +13,13 @@ export default class RegisterController {
 
     public async register(req: Request, res: Response) {
         try {
-            const data: IUserCreateData = req.body;
+            const data: IUserCreateData = {
+                ...req.body,
+                role: "PROFESSOR",
+            };
 
-            if (!data.email || !data.password || !data.firstName || !data.lastName || !data.role) {
-                return res.status(400).json({ message: "Nome, sobrenome, e-mail, senha e cargo são obrigatórios." });
+            if (!data.email || !data.password || !data.firstName || !data.lastName) {
+                return res.status(400).json({ message: "Nome, sobrenome, e-mail e senha são obrigatórios." });
             }
 
             const user = await this.registerService.register(data);

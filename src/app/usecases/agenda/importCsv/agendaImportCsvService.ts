@@ -116,6 +116,8 @@ export class AgendaImportCsvService {
       if (rawDate.includes("/")) {
         const [day, month, year] = rawDate.split("/").map(Number);
         parsedDate = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(String(rawDate).trim())) {
+        parsedDate = new Date(`${String(rawDate).trim()}T12:00:00Z`);
       } else {
         parsedDate = new Date(rawDate);
       }
@@ -180,19 +182,24 @@ export class AgendaImportCsvService {
   }
 
   /**
-   * Gera o conteúdo CSV do template modelo para download.
+   * Gera o conteúdo CSV do template modelo para download com datas futuras válidas.
    */
   getTemplateCsv(): string {
+    const nextYear = new Date().getFullYear() + 1;
     const headers = "title,date,time,type,status,location,description\n";
     const exampleRows = [
-      'Início das Aulas do 1º Semestre,2026-02-02,07:30,ACADEMICO,CONFIRMADO,Salas de Aula,Recepção dos alunos e boas-vindas do ano letivo',
-      'Reunião Geral de Pais e Mestres,2026-03-14,19:00,REUNIAO,CONFIRMADO,Auditório Central,Apresentação da equipe pedagógica e calendário escolar',
-      'Torneio Esportivo Interclasses,2026-04-18,08:30 - 17:00,ESPORTIVO,CONFIRMADO,Complexo Esportivo,Competições de Futsal e Vôlei',
-      'Feira de Ciências & Tecnologia CSFA,2026-05-23,09:00 - 16:00,EVENTO,CONFIRMADO,Pátio Central e Laboratórios,Exposição de projetos científicos dos estudantes',
-      'Feriado Nacional - Independência,2026-09-07,Dia todo,FERIADO,CONFIRMADO,Não aplicável,Recesso escolar',
+      `Início das Aulas do 1º Semestre,${nextYear}-02-02,07:30,ACADEMICO,CONFIRMADO,Salas de Aula,Recepção dos alunos e boas-vindas do ano letivo`,
+      `Reunião Geral de Pais e Mestres,${nextYear}-03-14,19:00,REUNIAO,CONFIRMADO,Auditório Central,Apresentação da equipe pedagógica e calendário escolar`,
+      `Torneio Esportivo Interclasses,${nextYear}-04-18,08:30 - 17:00,ESPORTIVO,CONFIRMADO,Complexo Esportivo,Competições de Futsal e Vôlei`,
+      `Feira de Ciências & Tecnologia CSFA,${nextYear}-05-23,09:00 - 16:00,EVENTO,CONFIRMADO,Pátio Central e Laboratórios,Exposição de projetos científicos dos estudantes`,
+      `Feriado Nacional - Independência,${nextYear}-09-07,Dia todo,FERIADO,CONFIRMADO,Não aplicável,Recesso escolar`,
     ].join("\n");
 
     return headers + exampleRows;
+  }
+
+  generateCsvTemplate(): string {
+    return this.getTemplateCsv();
   }
 }
 

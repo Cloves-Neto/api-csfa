@@ -19,11 +19,13 @@ export default class PostGetterController {
                 finalStatus = "published";
             }
 
+            const defaultLimit = req.user ? 100 : 10;
+
             const result = await this.service.getAll({
                 search: search ? String(search) : undefined,
                 status: finalStatus as any,
                 page: page ? Number(page) : 1,
-                limit: limit ? Number(limit) : 10,
+                limit: limit ? Number(limit) : defaultLimit,
             });
 
             return res.status(200).json({

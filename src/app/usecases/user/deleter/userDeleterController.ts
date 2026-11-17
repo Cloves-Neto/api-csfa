@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type UserDeleterService from "./userDeleterService";
 import UserDeleterServiceImpl from "./userDeleterServiceImpl";
+import { AuditLogService } from "../../../services/AuditLogService";
 
 export default class UserDeleterController {
     private service: UserDeleterService;
@@ -23,7 +24,6 @@ export default class UserDeleterController {
 
             const currentUserId = (req as any).user?.id;
             if (currentUserId) {
-                const { AuditLogService } = require("../../../../services/AuditLogService");
                 await AuditLogService.log({
                     userId: currentUserId,
                     action: "DELETE_USER",

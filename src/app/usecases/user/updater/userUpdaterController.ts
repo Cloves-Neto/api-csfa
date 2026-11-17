@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type UserUpdaterService from "./userUpdaterService";
 import UserUpdaterServiceImpl from "./userUpdaterServiceImpl";
+import { AuditLogService } from "../../../services/AuditLogService";
 
 export default class UserUpdaterController {
     private service: UserUpdaterService;
@@ -16,23 +17,28 @@ export default class UserUpdaterController {
                 return res.status(400).json({ message: "ID do usuário é obrigatório." });
             }
 
-            const { firstName, lastName, password, role, status, accessSchedule, imageUrl, permissions, coordinatorId } = req.body;
+            const { firstName, lastName, email, password, role, status, accessSchedule, imageUrl, permissions, coordinatorId } = req.body;
 
-            const updatedUser = await this.service.update(id, {
+            const updatePayload: any = {
                 firstName,
                 lastName,
+                email,
                 password,
                 role,
                 status,
                 accessSchedule,
                 imageUrl,
                 permissions,
-                coordinatorId: coordinatorId ?? null,
-            });
+            };
+
+            if (coordinatorId !== undefined) {
+                updatePayload.coordinatorId = coordinatorId;
+            }
+
+            const updatedUser = await this.service.update(id, updatePayload);
 
             const currentUserId = (req as any).user?.id;
             if (currentUserId) {
-                const { AuditLogService } = require("../../../../services/AuditLogService");
                 await AuditLogService.log({
                     userId: currentUserId,
                     action: "UPDATE_USER",
@@ -61,14 +67,13 @@ export default class UserUpdaterController {
                 return res.status(400).json({ message: "ID e status são obrigatórios." });
             }
 
-            const success = await this.service.updateStatus(id, status);
-            if (!success) {
+            const updatedUser = await this.service.updateStatus(id, status);
+            if (!updatedUser) {
                 return res.status(404).json({ message: "Usuário não encontrado ou erro ao alterar status." });
             }
 
             const currentUserId = (req as any).user?.id;
             if (currentUserId) {
-                const { AuditLogService } = require("../../../../services/AuditLogService");
                 await AuditLogService.log({
                     userId: currentUserId,
                     action: "UPDATE_USER_STATUS",
@@ -78,7 +83,10 @@ export default class UserUpdaterController {
                 });
             }
 
-            return res.status(200).json({ message: `Status do usuário atualizado para ${status}.` });
+            return res.status(200).json({
+                message: `Status do usuário atualizado para ${status}.`,
+                data: updatedUser,
+            });
         } catch (e: any) {
             return res.status(500).json({ message: e.message || "Erro ao atualizar status." });
         }

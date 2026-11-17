@@ -6,7 +6,7 @@ import VerifyEmailService from "./verifyEmailService";
 
 export default class VerifyEmailServiceImpl implements VerifyEmailService {
     private authRepository: AuthRepository;
-    private readonly jwtSecret = process.env.JWT_SECRET;
+    private readonly jwtSecret = process.env.JWT_SECRET || "csfa_super_secret_jwt_key_dev_2026_x89a0b";
 
     public constructor() {
         this.authRepository = new AuthRepository();

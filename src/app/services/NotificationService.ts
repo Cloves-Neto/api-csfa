@@ -101,21 +101,32 @@ export class NotificationService {
         type?: "INFO" | "WARNING" | "SUCCESS" | "DANGER";
         targetUserId?: string | null;
         targetRoles?: string[];
+        targetRole?: string | null;
         isGlobal?: boolean;
-        senderId: string;
+        senderId?: string | null;
         actionUrl?: string;
         attachmentUrl?: string;
         attachmentType?: string;
     }) {
+        const normalizedRoles: string[] = Array.isArray(data.targetRoles)
+            ? [...data.targetRoles]
+            : data.targetRole
+            ? [data.targetRole]
+            : [];
+
+        const normalizedSenderId = data.senderId && String(data.senderId).trim().length > 0
+            ? data.senderId
+            : null;
+
         const notification = await this.prisma.notification.create({
             data: {
                 title: data.title,
                 message: data.message,
                 type: data.type || "INFO",
                 targetUserId: data.targetUserId || null,
-                targetRoles: data.targetRoles || [],
+                targetRoles: normalizedRoles,
                 isGlobal: data.isGlobal || false,
-                senderId: data.senderId,
+                senderId: normalizedSenderId,
                 actionUrl: data.actionUrl ?? null,
                 attachmentUrl: data.attachmentUrl ?? null,
                 attachmentType: data.attachmentType ?? null,

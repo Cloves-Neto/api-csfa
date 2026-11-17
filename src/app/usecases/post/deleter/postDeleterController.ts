@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import type PostDeleterService from "./postDeleterService";
-import PostDeleterServiceImpl from "./PostDeleterServiceImpl";
+import PostDeleterServiceImpl from "./postDeleterServiceImpl";
 
 export default class PostDeleterController {
     private service: PostDeleterService;

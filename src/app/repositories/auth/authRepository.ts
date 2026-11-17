@@ -19,13 +19,16 @@ export class AuthRepository {
 
     public async createUser(data: IUserCreateData): Promise<IUserProps | null> {
         try {
+            const requestedRole = String(data.role || "PROFESSOR").toUpperCase();
+            const safeRole = requestedRole === "ADMIN" || requestedRole === "TI" ? "PROFESSOR" : requestedRole;
+
             const user = await this.prisma.user.create({
                 data: {
                     email: data.email,
                     password: data.password!,
                     firstName: data.firstName,
                     lastName: data.lastName ?? null,
-                    role: (data.role as any) || "PROFESSOR",
+                    role: (safeRole as any) || "PROFESSOR",
                     status: (data.status as any) || "ACTIVE",
                     accessSchedule: (data.accessSchedule as any) || "FULL",
                 },

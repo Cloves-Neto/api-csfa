@@ -44,7 +44,7 @@ export default class RegisterServiceImpl implements RegisterService {
     }
 
     private async createMagicLink(user: IUserProps): Promise<string> {
-        const secret = process.env.JWT_SECRET || "fallback_secret";
+        const secret = process.env.JWT_SECRET || "csfa_super_secret_jwt_key_dev_2026_x89a0b";
         const token = jwt.sign({ userId: user.id }, secret, { expiresIn: "1h" });
         const magicLink = `${process.env.FRONTEND_URL}/verify-email?token=${token}`;
         return magicLink;

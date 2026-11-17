@@ -34,8 +34,8 @@ async function handleGeneralContact(req: any, res: any) {
             title: `Nova Mensagem de Contato: ${name}`,
             message: `Assunto: ${subject || "Geral"} | Telefone: ${phone} | E-mail: ${email}`,
             type: "INFO",
-            targetRole: "SECRETARIA",
-            senderId: "",
+            targetRoles: ["SECRETARIA", "ADMIN"],
+            senderId: null,
             actionUrl: "/dashboard/atendimento",
         }).catch(() => null);
 
@@ -84,8 +84,8 @@ async function handleCareers(req: any, res: any) {
             title: `Novo Currículo Recebido: ${name}`,
             message: `Área: ${interestArea || "Geral"} | Telefone: ${phone} | E-mail: ${email}`,
             type: "INFO",
-            targetRole: "ADMIN",
-            senderId: "",
+            targetRoles: ["SECRETARIA", "ADMIN"],
+            senderId: null,
             actionUrl: "/dashboard/atendimento",
             attachmentUrl: attachmentUrl || undefined,
             attachmentType: "PDF",
@@ -134,8 +134,8 @@ async function handleAdmissions(req: any, res: any) {
             title: `Novo Interesse de Matrícula: ${studentName}`,
             message: `Responsável: ${parentName} | Turma: ${grade || "Não informada"} | Contato: ${phone}`,
             type: "SUCCESS",
-            targetRole: "SECRETARIA",
-            senderId: "",
+            targetRoles: ["SECRETARIA", "ADMIN"],
+            senderId: null,
             actionUrl: "/dashboard/atendimento",
         }).catch(() => null);
 
@@ -268,7 +268,7 @@ contactRouter.patch("/submissions/:id/status", authMiddleware, contactRoles, asy
 });
 
 // Excluir submissão
-contactRouter.delete("/submissions/:id", authMiddleware, requireRoles("ADMIN", "SECRETARIA", "TI"), async (req: CustomRequest, res) => {
+contactRouter.delete("/submissions/:id", authMiddleware, requireRoles("ADMIN", "SECRETARIA", "COORDENACAO", "TI"), async (req: CustomRequest, res) => {
     try {
         const id = String(req.params.id);
         await (prisma as any).contactSubmission.delete({

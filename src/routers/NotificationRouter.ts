@@ -49,10 +49,10 @@ notificationRouter.patch("/read-all", authMiddleware, async (req: CustomRequest,
     }
 });
 
-// Histórico de notificações enviadas (ADMIN, COORDENACAO, SECRETARIA)
-notificationRouter.get("/history", authMiddleware, requireRoles("ADMIN", "COORDENACAO", "SECRETARIA"), async (req: CustomRequest, res) => {
+// Histórico de notificações enviadas (ADMIN, COORDENACAO, SECRETARIA, TI)
+notificationRouter.get("/history", authMiddleware, requireRoles("ADMIN", "COORDENACAO", "SECRETARIA", "TI"), async (req: CustomRequest, res) => {
     try {
-        const isAdmin = req.user.role === "ADMIN";
+        const isAdmin = req.user.role === "ADMIN" || req.user.role === "TI";
         const history = await NotificationService.listSent(req.user.id, isAdmin);
         return res.json(history);
     } catch (error) {
@@ -60,8 +60,8 @@ notificationRouter.get("/history", authMiddleware, requireRoles("ADMIN", "COORDE
     }
 });
 
-// Criar nova notificação (ADMIN, COORDENACAO, SECRETARIA)
-notificationRouter.post("/", authMiddleware, requireRoles("ADMIN", "COORDENACAO", "SECRETARIA"), async (req: CustomRequest, res) => {
+// Criar nova notificação (ADMIN, COORDENACAO, SECRETARIA, TI)
+notificationRouter.post("/", authMiddleware, requireRoles("ADMIN", "COORDENACAO", "SECRETARIA", "TI"), async (req: CustomRequest, res) => {
     try {
         const { title, message, type, targetUserId, targetRoles, isGlobal, actionUrl, attachmentUrl, attachmentType } = req.body;
 

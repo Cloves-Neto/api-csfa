@@ -3,5 +3,5 @@ import type { IUserCreateData } from "../../../models/iUserCreateData";
 
 export default interface UserUpdaterService {
     update(id: string, data: Partial<IUserCreateData> & { permissions?: IUserPermission[] }): Promise<IUserProps | null>;
-    updateStatus(id: string, status: UserStatus): Promise<boolean>;
+    updateStatus(id: string, status: UserStatus): Promise<IUserProps | null>;
 }

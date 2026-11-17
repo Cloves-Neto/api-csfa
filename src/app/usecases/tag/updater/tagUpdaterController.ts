@@ -24,6 +24,10 @@ export default class TagUpdaterController {
                 color,
             });
 
+            if (!updated) {
+                return res.status(400).json({ error: "Falha ao atualizar tag", message: "Falha ao atualizar tag" });
+            }
+
             return res.status(200).json({
                 message: "Tag atualizada com sucesso!",
                 data: updated,

@@ -5,7 +5,7 @@ import jwt from "jsonwebtoken";
 
 export default class LoginServiceImpl implements LoginService {
     private authRepository: AuthRepository;
-    private readonly jwtSecret = process.env.JWT_SECRET || "csfa_cms_jwt_secret_key_2026";
+    private readonly jwtSecret = process.env.JWT_SECRET || "csfa_super_secret_jwt_key_dev_2026_x89a0b";
 
     public constructor() {
         this.authRepository = new AuthRepository();
@@ -16,6 +16,11 @@ export default class LoginServiceImpl implements LoginService {
         const user = await this.authRepository.getUserByEmail(email);
         if (!user) {
             throw new Error("Credenciais inválidas.");
+        }
+
+        // Verifica se o usuário está bloqueado ou inativo
+        if ((user as any).status === "BLOCKED" || (user as any).status === "INACTIVE") {
+            throw new Error("Sua conta está inativa ou bloqueada. Entre em contato com a administração.");
         }
 
         // Verifica se o email foi confirmado
@@ -34,7 +39,13 @@ export default class LoginServiceImpl implements LoginService {
 
         // Gera o token JWT
         const token = jwt.sign(
-            { id: user.id, email: user.email, role: user.role },
+            {
+                id: user.id,
+                email: user.email,
+                role: user.role,
+                firstName: user.firstName,
+                lastName: user.lastName,
+            },
             this.jwtSecret,
             { expiresIn: "5d" }
         );

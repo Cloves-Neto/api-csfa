@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type BannerCreatorService from "./bannerCreatorService";
 import BannerCreatorServiceImpl from "./bannerCreatorServiceImpl";
+import { AuditLogService } from "../../../services/AuditLogService";
 
 export default class BannerCreatorController {
     private service: BannerCreatorService;
@@ -29,7 +30,6 @@ export default class BannerCreatorController {
             if (banner) {
                 const currentUserId = (req as any).user?.id;
                 if (currentUserId) {
-                    const { AuditLogService } = require("../../../../services/AuditLogService");
                     await AuditLogService.log({
                         userId: currentUserId,
                         action: "CREATE_BANNER",

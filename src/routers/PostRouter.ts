@@ -17,8 +17,8 @@ const postCreatorController = new PostCreatorController();
 const postUpdaterController = new PostUpdaterController();
 const postDeleterController = new PostDeleterController();
 
-// 1. Fila de Revisão (Apenas ADMIN e COORDENACAO)
-PostsRouter.get("/review-queue", authMiddleware, requireRoles("ADMIN", "COORDENACAO"), async (req: CustomRequest, res) => {
+// 1. Fila de Revisão (Apenas ADMIN, COORDENACAO e TI)
+PostsRouter.get("/review-queue", authMiddleware, requireRoles("ADMIN", "COORDENACAO", "TI"), async (req: CustomRequest, res) => {
     try {
         const posts = await prisma.post.findMany({
             where: { status: "PENDING_REVIEW" },
@@ -97,9 +97,9 @@ PostsRouter.post("/:id/submit-review", authMiddleware, async (req: CustomRequest
             message: `O professor ${post.author?.firstName || "Autor"} submeteu a postagem "${post.title}" para revisão.`,
             type: "INFO",
             targetUserId: targetUserId,
-            targetRole: targetRole,
+            targetRoles: targetRole ? [targetRole] : [],
             senderId: req.user.id,
-            actionUrl: "/dashboard/posts/revisao",
+            actionUrl: "/dashboard/revisao",
         });
 
         return res.json({ data: updated, message: "Post submetido para revisão com sucesso." });
@@ -108,8 +108,8 @@ PostsRouter.post("/:id/submit-review", authMiddleware, async (req: CustomRequest
     }
 });
 
-// 4. Aprovar Post (Apenas ADMIN e COORDENACAO)
-PostsRouter.post("/:id/approve", authMiddleware, requireRoles("ADMIN", "COORDENACAO"), async (req: CustomRequest, res) => {
+// 4. Aprovar Post (Apenas ADMIN, COORDENACAO e TI)
+PostsRouter.post("/:id/approve", authMiddleware, requireRoles("ADMIN", "COORDENACAO", "TI"), async (req: CustomRequest, res) => {
     try {
         const id = String(req.params.id);
         const post = await prisma.post.findUnique({ where: { id } });
@@ -154,8 +154,8 @@ PostsRouter.post("/:id/approve", authMiddleware, requireRoles("ADMIN", "COORDENA
     }
 });
 
-// 5. Devolver Post com Observações (Apenas ADMIN e COORDENACAO)
-PostsRouter.post("/:id/return", authMiddleware, requireRoles("ADMIN", "COORDENACAO"), async (req: CustomRequest, res) => {
+// 5. Devolver Post com Observações (Apenas ADMIN, COORDENACAO e TI)
+PostsRouter.post("/:id/return", authMiddleware, requireRoles("ADMIN", "COORDENACAO", "TI"), async (req: CustomRequest, res) => {
     try {
         const id = String(req.params.id);
         const { reviewNotes } = req.body;
@@ -216,7 +216,7 @@ const postWriteRoles = requireRoles("ADMIN", "COORDENACAO", "TI", "PROFESSOR");
 PostsRouter.post("/", authMiddleware as any, postWriteRoles, postCreatorController.create.bind(postCreatorController));
 PostsRouter.post("/posts", authMiddleware as any, postWriteRoles, postCreatorController.create.bind(postCreatorController)); // Compatibilidade
 PostsRouter.put("/:id", authMiddleware as any, postWriteRoles, postUpdaterController.update.bind(postUpdaterController));
-PostsRouter.patch("/:id/publish", authMiddleware as any, requireRoles("ADMIN", "COORDENACAO"), postUpdaterController.togglePublish.bind(postUpdaterController));
-PostsRouter.delete("/:id", authMiddleware as any, requireRoles("ADMIN", "COORDENACAO"), postDeleterController.delete.bind(postDeleterController));
+PostsRouter.patch("/:id/publish", authMiddleware as any, requireRoles("ADMIN", "COORDENACAO", "TI"), postUpdaterController.togglePublish.bind(postUpdaterController));
+PostsRouter.delete("/:id", authMiddleware as any, requireRoles("ADMIN", "COORDENACAO", "TI"), postDeleterController.delete.bind(postDeleterController));
 
 export default PostsRouter;

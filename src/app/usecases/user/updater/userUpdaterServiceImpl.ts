@@ -37,7 +37,7 @@ export default class UserUpdaterServiceImpl implements UserUpdaterService {
         return await this.userUpdaterRepository.updateUser(id, updatePayload);
     }
 
-    public async updateStatus(id: string, status: UserStatus): Promise<boolean> {
+    public async updateStatus(id: string, status: UserStatus): Promise<IUserProps | null> {
         return await this.userUpdaterRepository.updateUserStatus(id, status);
     }
 }

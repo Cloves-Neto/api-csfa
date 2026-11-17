@@ -17,6 +17,24 @@ async function main() {
       emailVerifiedAt: new Date(),
     },
     {
+      firstName: 'Diogo',
+      lastName: 'Nunes',
+      email: 'diogo@colsaofrancisco.com.br',
+      password: passwordHash,
+      role: 'TI',
+      status: 'ACTIVE',
+      emailVerifiedAt: new Date(),
+    },
+    {
+      firstName: 'Admin',
+      lastName: 'CSFA',
+      email: 'admin@colsaofrancisco.com.br',
+      password: passwordHash,
+      role: 'ADMIN',
+      status: 'ACTIVE',
+      emailVerifiedAt: new Date(),
+    },
+    {
       firstName: 'Cloves',
       lastName: 'Neto',
       email: 'cvr.neto20@gmail.com',
@@ -39,7 +57,7 @@ async function main() {
           lastName: user.lastName,
           email: user.email,
           password: user.password,
-          role: 'TI',
+          role: user.role as any,
           status: 'ACTIVE',
           emailVerifiedAt: user.emailVerifiedAt,
         }
@@ -52,7 +70,7 @@ async function main() {
           firstName: user.firstName,
           lastName: user.lastName,
           password: user.password,
-          role: 'TI',
+          role: user.role as any,
           status: 'ACTIVE',
           emailVerifiedAt: user.emailVerifiedAt,
         }

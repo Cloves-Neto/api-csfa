@@ -14,6 +14,7 @@ export class UserUpdaterRepository {
             const updateData: any = {};
             if (data.firstName !== undefined) updateData.firstName = data.firstName;
             if (data.lastName !== undefined) updateData.lastName = data.lastName;
+            if (data.email !== undefined) updateData.email = data.email;
             if (data.role !== undefined) updateData.role = data.role as any;
             if (data.status !== undefined) updateData.status = data.status as any;
             if (data.accessSchedule !== undefined) updateData.accessSchedule = data.accessSchedule as any;
@@ -46,16 +47,18 @@ export class UserUpdaterRepository {
         }
     }
 
-    public async updateUserStatus(id: string, status: UserStatus): Promise<boolean> {
+    public async updateUserStatus(id: string, status: UserStatus): Promise<IUserProps | null> {
         try {
-            await this.prisma.user.update({
+            const user = await this.prisma.user.update({
                 where: { id },
                 data: { status: status as any },
+                include: { permissions: true },
             });
-            return true;
+            const { password: _, ...rest } = user;
+            return rest as unknown as IUserProps;
         } catch (e) {
             console.error(`Erro ao alterar status do usuário: ${e}`);
-            return false;
+            return null;
         }
     }
 }

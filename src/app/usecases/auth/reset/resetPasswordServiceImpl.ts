@@ -8,7 +8,7 @@ import jwt from "jsonwebtoken";
 export default class ResetPasswordServiceImpl implements ResetPasswordService {
     private authRepository: AuthRepository;
     private emailProvider: IEmailProvider;
-    private readonly jwtSecret = process.env.JWT_SECRET || "csfa_cms_jwt_secret_key_2026";
+    private readonly jwtSecret = process.env.JWT_SECRET || "csfa_super_secret_jwt_key_dev_2026_x89a0b";
 
     public constructor() {
         this.authRepository = new AuthRepository();
@@ -61,21 +61,29 @@ export default class ResetPasswordServiceImpl implements ResetPasswordService {
         }
     }
 
-    public async adminReset(adminRole: string, targetEmail: string, newPassword: string): Promise<boolean> {
+    public async adminReset(adminRole: string, targetEmail: string, newPassword: string, userId?: string): Promise<boolean> {
         try {
-            // Apenas role TI pode resetar senhas diretamente
-            if (adminRole !== "TI") {
+            // Apenas roles TI ou ADMIN podem resetar senhas diretamente
+            if (adminRole !== "TI" && adminRole !== "ADMIN") {
                 return false;
             }
 
-            // Buscar o alvo pelo e-mail
-            const user = await this.authRepository.getUserByEmail(targetEmail);
-            if (!user) return false;
+            let targetId = userId;
+            if (!targetId && targetEmail) {
+                const user = await this.authRepository.getUserByEmail(targetEmail);
+                if (!user) return false;
+                targetId = user.id;
+            } else if (targetId) {
+                const user = await this.authRepository.getUserById(targetId);
+                if (!user) return false;
+            }
+
+            if (!targetId) return false;
 
             const saltRounds = 10;
             const hashedPassword = await bcrypt.hash(newPassword, saltRounds);
 
-            const success = await this.authRepository.updateUserPassword(user.id, hashedPassword);
+            const success = await this.authRepository.updateUserPassword(targetId, hashedPassword);
             return success;
         } catch (e) {
             console.error("Erro no reset admin de senha:", e);

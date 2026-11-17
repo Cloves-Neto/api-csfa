@@ -39,17 +39,17 @@ export default class ResetPasswordController {
 
     public async adminReset(req: CustomRequest, res: Response) {
         const user = req.user;
-        const { email, newPassword } = req.body;
+        const { email, userId, newPassword } = req.body;
 
-        if (!user || user.role !== "TI") {
-            return res.status(403).json({ message: "Acesso negado. Apenas contas de TI podem redefinir senhas diretamente." });
+        if (!user || (user.role !== "TI" && user.role !== "ADMIN")) {
+            return res.status(403).json({ message: "Acesso negado. Apenas contas de ADMIN ou TI podem redefinir senhas diretamente." });
         }
 
-        if (!email || !newPassword) {
-            return res.status(400).json({ message: "E-mail do colaborador e nova senha são obrigatórios." });
+        if ((!email && !userId) || !newPassword) {
+            return res.status(400).json({ message: "E-mail ou ID do colaborador e nova senha são obrigatórios." });
         }
 
-        const success = await this.resetPasswordService.adminReset(user.role, email, newPassword);
+        const success = await this.resetPasswordService.adminReset(user.role, email || "", newPassword, userId);
 
         if (success) {
             return res.status(200).json({ message: "Senha atualizada com sucesso pelo administrador." });

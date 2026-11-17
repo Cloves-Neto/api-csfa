@@ -17,14 +17,18 @@ export default class AgendaCreatorController {
                 return res.status(400).json({ message: "Título e data são obrigatórios." });
             }
 
-            const eventDate = new Date(date);
+            const normalizedDateStr = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date.trim())
+                ? `${date.trim()}T12:00:00`
+                : date;
+
+            const eventDate = new Date(normalizedDateStr);
             const now = new Date();
             
             // Zera as horas para comparar apenas os dias
-            eventDate.setHours(0, 0, 0, 0);
+            const compareEventDate = new Date(eventDate.getFullYear(), eventDate.getMonth(), eventDate.getDate());
             const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
             
-            if (eventDate < today) {
+            if (compareEventDate < today) {
                 return res.status(400).json({ message: "Não é permitido cadastrar eventos em datas passadas." });
             }
             
@@ -34,7 +38,7 @@ export default class AgendaCreatorController {
 
             const event = await this.service.create({
                 title,
-                date,
+                date: normalizedDateStr,
                 time,
                 type: type || "EVENTO",
                 status: status || "CONFIRMADO",

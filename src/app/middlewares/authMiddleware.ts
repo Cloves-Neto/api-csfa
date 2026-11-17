@@ -1,9 +1,20 @@
 import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 
-export interface CustomRequest extends Request {
-    user?: any;
+export interface JwtUserPayload {
+    id: string;
+    email: string;
+    role: string;
+    firstName?: string | undefined;
+    lastName?: string | null | undefined;
+    [key: string]: any;
 }
+
+export interface CustomRequest extends Request {
+    user?: JwtUserPayload | any;
+}
+
+const DEFAULT_JWT_SECRET = "csfa_super_secret_jwt_key_dev_2026_x89a0b";
 
 export const authMiddleware = (req: CustomRequest, res: Response, next: NextFunction) => {
     let authHeader = req.headers.authorization;
@@ -26,7 +37,7 @@ export const authMiddleware = (req: CustomRequest, res: Response, next: NextFunc
         return res.status(401).json({ message: "Token não fornecido." });
     }
 
-    const jwtSecret = String(process.env.JWT_SECRET || "csfa_cms_jwt_secret_key_2026");
+    const jwtSecret = String(process.env.JWT_SECRET || DEFAULT_JWT_SECRET);
 
     try {
         const decoded = jwt.verify(token, jwtSecret);
@@ -54,7 +65,7 @@ export const optionalAuthMiddleware = (req: CustomRequest, res: Response, next: 
         return next();
     }
 
-    const jwtSecret = String(process.env.JWT_SECRET || "csfa_cms_jwt_secret_key_2026");
+    const jwtSecret = String(process.env.JWT_SECRET || DEFAULT_JWT_SECRET);
 
     try {
         const decoded = jwt.verify(token, jwtSecret);

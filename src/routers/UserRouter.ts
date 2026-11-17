@@ -13,15 +13,17 @@ const userCreatorController = new UserCreatorController();
 const userUpdaterController = new UserUpdaterController();
 const userDeleterController = new UserDeleterController();
 
-// Todas as rotas de usuários exigem autenticação e nível ADMIN/TI
+// Todas as rotas de usuários exigem autenticação
 UserRouter.use(authMiddleware as any);
-UserRouter.use(requireRoles("ADMIN", "TI") as any);
 
-UserRouter.get("/", userGetterController.getAll.bind(userGetterController));
-UserRouter.get("/:id", userGetterController.getById.bind(userGetterController));
-UserRouter.post("/", userCreatorController.create.bind(userCreatorController));
-UserRouter.put("/:id", userUpdaterController.update.bind(userUpdaterController));
-UserRouter.patch("/:id/status", userUpdaterController.updateStatus.bind(userUpdaterController));
-UserRouter.delete("/:id", userDeleterController.delete.bind(userDeleterController));
+const userReadRoles = requireRoles("ADMIN", "TI", "COORDENACAO", "SECRETARIA");
+const userAdminRoles = requireRoles("ADMIN", "TI");
+
+UserRouter.get("/", userReadRoles as any, userGetterController.getAll.bind(userGetterController));
+UserRouter.get("/:id", userReadRoles as any, userGetterController.getById.bind(userGetterController));
+UserRouter.post("/", userAdminRoles as any, userCreatorController.create.bind(userCreatorController));
+UserRouter.put("/:id", userAdminRoles as any, userUpdaterController.update.bind(userUpdaterController));
+UserRouter.patch("/:id/status", userAdminRoles as any, userUpdaterController.updateStatus.bind(userUpdaterController));
+UserRouter.delete("/:id", userAdminRoles as any, userDeleterController.delete.bind(userDeleterController));
 
 export default UserRouter;

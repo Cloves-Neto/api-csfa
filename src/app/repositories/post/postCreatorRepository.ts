@@ -19,6 +19,7 @@ export class PostCreatorRepository {
 
     public async createPost(data: IPostCreateData): Promise<IPostProps | null> {
         try {
+            const isPublished = Boolean(data.published);
             const createPayload: any = {
                 title: data.title,
                 content: data.content,
@@ -27,8 +28,9 @@ export class PostCreatorRepository {
                 coverImageId: data.coverImageId ?? null,
                 isEvent: data.isEvent ?? false,
                 authorId: data.authorId,
-                published: data.published ?? false,
-                publishedAt: data.publishedAt ?? (data.published ? new Date() : null),
+                published: isPublished,
+                status: isPublished ? "PUBLISHED" : "DRAFT",
+                publishedAt: data.publishedAt ?? (isPublished ? new Date() : null),
             };
 
             if (data.tagIds && data.tagIds.length > 0) {

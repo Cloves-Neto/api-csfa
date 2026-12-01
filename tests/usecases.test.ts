@@ -6,6 +6,7 @@ import LoginServiceImpl from "../src/app/usecases/auth/login/loginServiceImpl";
 import LoginController from "../src/app/usecases/auth/login/loginController";
 import { requireRoles, requirePermission } from "../src/app/middlewares/rbacMiddleware";
 import PostCreatorServiceImpl from "../src/app/usecases/post/creator/postCreatorServiceImpl";
+import PostGetterController from "../src/app/usecases/post/getter/postGetterController";
 import { SubmissionUseCaseImpl } from "../src/app/usecases/submission/submissionUseCase";
 import { SubmissionController } from "../src/app/usecases/submission/submissionController";
 import { SseManager } from "../src/app/services/SseManager";
@@ -152,6 +153,31 @@ describe("Posts UseCase (DI)", () => {
 
     assert.ok(created);
     assert.match(createdPayload.slug, /^feira-de-ciencias-inovacao-\d{4}$/);
+  });
+
+  it("PostGetterController deve forçar status published para visitantes anônimos e repassar tag/search/page/limit", async () => {
+    let capturedFilters: any = null;
+    const controller = new PostGetterController({
+      getAll: async (filters) => {
+        capturedFilters = filters;
+        return { posts: [], meta: { page: 2, limit: 7, total: 14, totalPages: 2 } };
+      },
+      getById: async () => null,
+    });
+
+    const req: any = {
+      query: { search: "robótica", tag: "Tecnologia", status: "draft", page: "2", limit: "7" },
+    };
+    const res = createMockRes();
+
+    await controller.getAll(req, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(capturedFilters.status, "published");
+    assert.equal(capturedFilters.tag, "Tecnologia");
+    assert.equal(capturedFilters.search, "robótica");
+    assert.equal(capturedFilters.page, 2);
+    assert.equal(capturedFilters.limit, 7);
+    assert.equal(res.body.meta.totalPages, 2);
   });
 });
 

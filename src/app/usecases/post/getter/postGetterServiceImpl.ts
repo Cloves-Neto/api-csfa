@@ -3,10 +3,12 @@ import type { IPostProps } from "../../../models/iPostProps";
 import type PostGetterService from "./postGetterService";
 
 export default class PostGetterServiceImpl implements PostGetterService {
-    private postRepository: PostGetterRepository;
+    private postRepository: Pick<PostGetterRepository, "postsGetAll" | "postsGetById" | "postsGetBySlug">;
 
-    public constructor() {
-        this.postRepository = new PostGetterRepository();
+    public constructor(
+        postRepository: Pick<PostGetterRepository, "postsGetAll" | "postsGetById" | "postsGetBySlug"> = new PostGetterRepository()
+    ) {
+        this.postRepository = postRepository;
     }
 
     public async getAll(filters: IFindPostsFilters = {}): Promise<IPaginatedPostsResult> {

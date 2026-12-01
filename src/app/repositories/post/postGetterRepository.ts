@@ -3,6 +3,7 @@ import type { IPostProps } from "../../models/iPostProps";
 
 export interface IFindPostsFilters {
     search?: string | undefined;
+    tag?: string | undefined;
     status?: "published" | "draft" | "all" | undefined;
     page?: number | undefined;
     limit?: number | undefined;
@@ -23,8 +24,8 @@ export class PostGetterRepository {
 
     public async postsGetAll(filters: IFindPostsFilters = {}): Promise<IPaginatedPostsResult> {
         try {
-            const page = filters.page && filters.page > 0 ? Number(filters.page) : 1;
-            const limit = filters.limit && filters.limit > 0 ? Number(filters.limit) : 10;
+            const page = filters.page && filters.page > 0 ? Math.floor(Number(filters.page)) : 1;
+            const limit = filters.limit && filters.limit > 0 ? Math.min(Math.floor(Number(filters.limit)), 100) : 10;
             const skip = (page - 1) * limit;
 
             const where: any = {};
@@ -36,6 +37,20 @@ export class PostGetterRepository {
                     { excerpt: { contains: term, mode: "insensitive" } },
                     { content: { contains: term, mode: "insensitive" } },
                 ];
+            }
+
+            if (filters.tag && filters.tag.toUpperCase() !== "TODAS" && filters.tag.toUpperCase() !== "ALL") {
+                const tagTerm = filters.tag.trim();
+                where.tags = {
+                    some: {
+                        tag: {
+                            OR: [
+                                { name: { equals: tagTerm, mode: "insensitive" } },
+                                { slug: { equals: tagTerm, mode: "insensitive" } },
+                            ],
+                        },
+                    },
+                };
             }
 
             if (filters.status === "published") {
@@ -50,7 +65,7 @@ export class PostGetterRepository {
                     where,
                     skip,
                     take: limit,
-                    orderBy: { createdAt: "desc" },
+                    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
                     include: {
                         tags: {
                             include: { tag: true },

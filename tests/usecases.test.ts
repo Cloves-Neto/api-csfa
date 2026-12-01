@@ -5,6 +5,8 @@ import bcrypt from "bcrypt";
 import LoginServiceImpl from "../src/app/usecases/auth/login/loginServiceImpl";
 import LoginController from "../src/app/usecases/auth/login/loginController";
 import { requireRoles, requirePermission } from "../src/app/middlewares/rbacMiddleware";
+import { createAuthMiddleware } from "../src/app/middlewares/authMiddleware";
+import { auth, resolveTrustedOrigins } from "../src/infrastructure/auth/betterAuth";
 import PostCreatorServiceImpl from "../src/app/usecases/post/creator/postCreatorServiceImpl";
 import PostGetterController from "../src/app/usecases/post/getter/postGetterController";
 import { SubmissionUseCaseImpl } from "../src/app/usecases/submission/submissionUseCase";
@@ -308,5 +310,78 @@ describe("SseManager Heartbeat & Resiliência", () => {
 
     closeHandler?.();
     assert.equal(SseManager.getActiveConnectionsCount(), 0);
+  });
+});
+
+describe("BetterAuth Config, Trusted Origins & AuthMiddleware Híbrido", () => {
+  it("deve incluir origens locais e de produção em resolveTrustedOrigins e expor handler BetterAuth", () => {
+    const origins = resolveTrustedOrigins();
+    assert.ok(origins.includes("http://localhost:3000"));
+    assert.ok(origins.includes("https://cms.colsaofrancisco.com.br"));
+    assert.equal(typeof auth.handler, "function");
+    assert.equal(typeof auth.api.getSession, "function");
+  });
+
+  it("authMiddleware deve autenticar via sessão BetterAuth (cookie HttpOnly) sem header Bearer", async () => {
+    const mw = createAuthMiddleware(async () => ({
+      user: {
+        id: "u-ba-1",
+        email: "coord@colsaofrancisco.com.br",
+        role: "COORDENACAO",
+        status: "ACTIVE",
+        name: "Coordenação CSFA",
+      },
+      session: { id: "sess-1" },
+    }));
+
+    const req: any = { headers: { cookie: "better-auth.session_token=abc" }, query: {} };
+    const res = createMockRes();
+    let nextCalled = false;
+
+    await mw(req, res, () => {
+      nextCalled = true;
+    });
+
+    assert.equal(nextCalled, true);
+    assert.equal(req.user.id, "u-ba-1");
+    assert.equal(req.user.role, "COORDENACAO");
+    assert.equal(req.session.id, "sess-1");
+  });
+
+  it("authMiddleware deve retornar HTTP 403 quando usuário em sessão estiver BLOCKED", async () => {
+    const mw = createAuthMiddleware(async () => ({
+      user: { id: "u-ba-2", email: "b@colsaofrancisco.com.br", role: "PROFESSOR", status: "BLOCKED" },
+      session: { id: "sess-2" },
+    }));
+
+    const req: any = { headers: {}, query: {} };
+    const res = createMockRes();
+    let nextCalled = false;
+
+    await mw(req, res, () => {
+      nextCalled = true;
+    });
+
+    assert.equal(nextCalled, false);
+    assert.equal(res.statusCode, 403);
+  });
+
+  it("authMiddleware deve manter fallback Bearer JWT para tokens emitidos pelo fluxo legado", async () => {
+    const jwt = await import("jsonwebtoken");
+    const secret = process.env.JWT_SECRET || "csfa_super_secret_jwt_key_dev_2026_x89a0b";
+    const token = jwt.default.sign({ id: "u-jwt-1", email: "ti@colsaofrancisco.com.br", role: "TI" }, secret);
+
+    const mw = createAuthMiddleware(async () => null);
+    const req: any = { headers: { authorization: `Bearer ${token}` }, query: {} };
+    const res = createMockRes();
+    let nextCalled = false;
+
+    await mw(req, res, () => {
+      nextCalled = true;
+    });
+
+    assert.equal(nextCalled, true);
+    assert.equal(req.user.id, "u-jwt-1");
+    assert.equal(req.user.role, "TI");
   });
 });

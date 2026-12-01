@@ -38,10 +38,13 @@ enum PostStatus {
 
 model User {
   id              String         @id @default(uuid())
+  name            String         @default("")
   firstName       String?
   lastName        String?
   email           String         @unique
-  password        String
+  emailVerified   Boolean        @default(false)
+  image           String?
+  password        String?
   role            UserRole?      @default(PROFESSOR)
   status          UserStatus     @default(ACTIVE)
   accessSchedule  AccessSchedule @default(FULL)
@@ -50,6 +53,8 @@ model User {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
+  sessions       Session[]
+  accounts       Account[]
   posts          Post[]           @relation("PostAuthor")
   reviewedPosts  Post[]           @relation("PostReviewer")
   permissions    UserPermission[]
@@ -65,6 +70,54 @@ model User {
   subordinates   User[]           @relation("CoordinatorToProfessor")
 
   @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("auth_sessions")
+}
+
+model Account {
+  id                    String    @id @default(uuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("auth_accounts")
+}
+
+model Verification {
+  id         String   @id @default(uuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("auth_verifications")
 }
 
 model UserPermission {

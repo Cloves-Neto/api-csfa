@@ -5,7 +5,7 @@ import BannerUpdaterController from "../app/usecases/banner/updater/bannerUpdate
 import BannerDeleterController from "../app/usecases/banner/deleter/bannerDeleterController";
 import BannerTemplateController from "../app/usecases/banner/template/BannerTemplateController";
 import { authMiddleware, optionalAuthMiddleware } from "../app/middlewares/authMiddleware";
-import { requireRoles } from "../app/middlewares/rbacMiddleware";
+import { requireScope } from "../app/middlewares/rbacMiddleware";
 
 const BannerRouter = express.Router();
 
@@ -15,21 +15,23 @@ const bannerUpdaterController = new BannerUpdaterController();
 const bannerDeleterController = new BannerDeleterController();
 const bannerTemplateController = new BannerTemplateController();
 
-// Rotas Protegidas (CMS)
-const bannerMgmtRoles = requireRoles("ADMIN", "COORDENACAO", "TI");
+// Rotas Protegidas (CMS) - Role + Escopo granular de Banners
+const bannerReadScope = requireScope("banners", "view", ["ADMIN", "COORDENACAO", "TI"]) as any[];
+const bannerWriteScope = requireScope("banners", "editor", ["ADMIN", "COORDENACAO", "TI"]) as any[];
+const bannerFullScope = requireScope("banners", "full", ["ADMIN", "COORDENACAO", "TI"]) as any[];
 
 // Templates de Banner (ANTES de /:id para evitar colisão de rota)
-BannerRouter.post("/templates", authMiddleware as any, bannerMgmtRoles, bannerTemplateController.create.bind(bannerTemplateController));
-BannerRouter.get("/templates", authMiddleware as any, bannerMgmtRoles, bannerTemplateController.getAll.bind(bannerTemplateController));
-BannerRouter.delete("/templates/:id", authMiddleware as any, bannerMgmtRoles, bannerTemplateController.delete.bind(bannerTemplateController));
+BannerRouter.post("/templates", authMiddleware as any, ...bannerWriteScope, bannerTemplateController.create.bind(bannerTemplateController));
+BannerRouter.get("/templates", authMiddleware as any, ...bannerReadScope, bannerTemplateController.getAll.bind(bannerTemplateController));
+BannerRouter.delete("/templates/:id", authMiddleware as any, ...bannerFullScope, bannerTemplateController.delete.bind(bannerTemplateController));
 
 // Rotas Públicas (Leitura na Home)
 BannerRouter.get("/", optionalAuthMiddleware as any, bannerGetterController.getAll.bind(bannerGetterController));
 BannerRouter.get("/:id", optionalAuthMiddleware as any, bannerGetterController.getById.bind(bannerGetterController));
 
-BannerRouter.post("/", authMiddleware as any, bannerMgmtRoles, bannerCreatorController.create.bind(bannerCreatorController));
-BannerRouter.put("/:id", authMiddleware as any, bannerMgmtRoles, bannerUpdaterController.update.bind(bannerUpdaterController));
-BannerRouter.patch("/:id/status", authMiddleware as any, bannerMgmtRoles, bannerUpdaterController.toggleStatus.bind(bannerUpdaterController));
-BannerRouter.delete("/:id", authMiddleware as any, bannerMgmtRoles, bannerDeleterController.delete.bind(bannerDeleterController));
+BannerRouter.post("/", authMiddleware as any, ...bannerWriteScope, bannerCreatorController.create.bind(bannerCreatorController));
+BannerRouter.put("/:id", authMiddleware as any, ...bannerWriteScope, bannerUpdaterController.update.bind(bannerUpdaterController));
+BannerRouter.patch("/:id/status", authMiddleware as any, ...bannerWriteScope, bannerUpdaterController.toggleStatus.bind(bannerUpdaterController));
+BannerRouter.delete("/:id", authMiddleware as any, ...bannerFullScope, bannerDeleterController.delete.bind(bannerDeleterController));
 
 export default BannerRouter;

@@ -3,6 +3,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import bcrypt from "bcrypt";
 import PrismaSinglentonConnection from "../database/prisma/prismaSinglentonConnecion";
 import NodemailerEmailProvider from "../email/NodemailerEmailProvider";
+import { isWithinAccessSchedule } from "../../app/validators/accessScheduleHelper";
 
 const DEFAULT_SECRET = "csfa_super_secret_jwt_key_dev_2026_x89a0b";
 
@@ -122,9 +123,13 @@ export const auth = betterAuth({
         before: async (session) => {
           const user = await prisma.user.findUnique({
             where: { id: session.userId },
-            select: { status: true },
+            select: { status: true, accessSchedule: true, role: true },
           });
           if (!user || user.status === "BLOCKED" || user.status === "INACTIVE") {
+            return false;
+          }
+          const scheduleCheck = isWithinAccessSchedule(user.accessSchedule, user.role || undefined);
+          if (!scheduleCheck.allowed) {
             return false;
           }
         },

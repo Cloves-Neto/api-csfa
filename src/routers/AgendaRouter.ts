@@ -6,7 +6,7 @@ import AgendaDeleterController from "../app/usecases/agenda/deleter/agendaDelete
 import { agendaImportCsvController } from "../app/usecases/agenda/importCsv/agendaImportCsvController";
 import { uploadCalendar } from "../app/middlewares/uploadMiddleware";
 import { authMiddleware } from "../app/middlewares/authMiddleware";
-import { requireRoles } from "../app/middlewares/rbacMiddleware";
+import { requireScope } from "../app/middlewares/rbacMiddleware";
 
 const AgendaRouter = express.Router();
 
@@ -15,8 +15,8 @@ const agendaCreatorController = new AgendaCreatorController();
 const agendaUpdaterController = new AgendaUpdaterController();
 const agendaDeleterController = new AgendaDeleterController();
 
-// Roles permitidas para gerenciar a agenda
-const agendaMgmtRoles = requireRoles("ADMIN", "COORDENACAO", "SECRETARIA", "TI");
+const agendaWriteScope = requireScope("agenda", "editor", ["ADMIN", "COORDENACAO", "SECRETARIA", "TI"]) as any[];
+const agendaFullScope = requireScope("agenda", "full", ["ADMIN", "COORDENACAO", "SECRETARIA", "TI"]) as any[];
 
 // 📄 Download do Modelo CSV (Template)
 AgendaRouter.get("/template-csv", agendaImportCsvController.handleDownloadTemplate.bind(agendaImportCsvController));
@@ -25,7 +25,7 @@ AgendaRouter.get("/template-csv", agendaImportCsvController.handleDownloadTempla
 AgendaRouter.post(
   "/import-csv",
   authMiddleware as any,
-  agendaMgmtRoles,
+  ...agendaFullScope,
   uploadCalendar.single("file"),
   agendaImportCsvController.handleImport.bind(agendaImportCsvController)
 );
@@ -37,9 +37,9 @@ AgendaRouter.get("/", agendaGetterController.getAll.bind(agendaGetterController)
 AgendaRouter.get("/:id", agendaGetterController.getById.bind(agendaGetterController));
 
 // Rotas Protegidas (CMS)
-AgendaRouter.post("/", authMiddleware as any, agendaMgmtRoles, agendaCreatorController.create.bind(agendaCreatorController));
-AgendaRouter.put("/:id", authMiddleware as any, agendaMgmtRoles, agendaUpdaterController.update.bind(agendaUpdaterController));
-AgendaRouter.patch("/:id/status", authMiddleware as any, agendaMgmtRoles, agendaUpdaterController.updateStatus.bind(agendaUpdaterController));
-AgendaRouter.delete("/:id", authMiddleware as any, agendaMgmtRoles, agendaDeleterController.delete.bind(agendaDeleterController));
+AgendaRouter.post("/", authMiddleware as any, ...agendaWriteScope, agendaCreatorController.create.bind(agendaCreatorController));
+AgendaRouter.put("/:id", authMiddleware as any, ...agendaWriteScope, agendaUpdaterController.update.bind(agendaUpdaterController));
+AgendaRouter.patch("/:id/status", authMiddleware as any, ...agendaWriteScope, agendaUpdaterController.updateStatus.bind(agendaUpdaterController));
+AgendaRouter.delete("/:id", authMiddleware as any, ...agendaFullScope, agendaDeleterController.delete.bind(agendaDeleterController));
 
 export default AgendaRouter;

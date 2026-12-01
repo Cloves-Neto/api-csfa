@@ -4,7 +4,7 @@ import TagCreatorController from "../app/usecases/tag/creator/tagCreatorControll
 import TagUpdaterController from "../app/usecases/tag/updater/tagUpdaterController";
 import TagDeleterController from "../app/usecases/tag/deleter/tagDeleterController";
 import { authMiddleware } from "../app/middlewares/authMiddleware";
-import { requireRoles } from "../app/middlewares/rbacMiddleware";
+import { requireScope } from "../app/middlewares/rbacMiddleware";
 
 const TagRouter = express.Router();
 
@@ -18,9 +18,10 @@ TagRouter.get("/", tagGetterController.getAll.bind(tagGetterController));
 TagRouter.get("/:id", tagGetterController.getById.bind(tagGetterController));
 
 // Rotas Protegidas (CMS)
-const tagMgmtRoles = requireRoles("ADMIN", "COORDENACAO", "TI");
-TagRouter.post("/", authMiddleware as any, tagMgmtRoles, tagCreatorController.create.bind(tagCreatorController));
-TagRouter.put("/:id", authMiddleware as any, tagMgmtRoles, tagUpdaterController.update.bind(tagUpdaterController));
-TagRouter.delete("/:id", authMiddleware as any, tagMgmtRoles, tagDeleterController.delete.bind(tagDeleterController));
+const tagWriteScope = requireScope("tags", "editor", ["ADMIN", "COORDENACAO", "TI"]) as any[];
+const tagFullScope = requireScope("tags", "full", ["ADMIN", "COORDENACAO", "TI"]) as any[];
+TagRouter.post("/", authMiddleware as any, ...tagWriteScope, tagCreatorController.create.bind(tagCreatorController));
+TagRouter.put("/:id", authMiddleware as any, ...tagWriteScope, tagUpdaterController.update.bind(tagUpdaterController));
+TagRouter.delete("/:id", authMiddleware as any, ...tagFullScope, tagDeleterController.delete.bind(tagDeleterController));
 
 export default TagRouter;

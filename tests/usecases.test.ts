@@ -7,7 +7,10 @@ import LoginController from "../src/app/usecases/auth/login/loginController";
 import { requireRoles, requirePermission } from "../src/app/middlewares/rbacMiddleware";
 import { createAuthMiddleware } from "../src/app/middlewares/authMiddleware";
 import { auth, resolveTrustedOrigins } from "../src/infrastructure/auth/betterAuth";
+import { isWithinAccessSchedule } from "../src/app/validators/accessScheduleHelper";
+import { assertCanCreateUser, assertCanModifyUser, GovernanceError } from "../src/app/validators/userGovernanceHelper";
 import PostCreatorServiceImpl from "../src/app/usecases/post/creator/postCreatorServiceImpl";
+import PostUpdaterController from "../src/app/usecases/post/updater/postUpdaterController";
 import PostGetterController from "../src/app/usecases/post/getter/postGetterController";
 import { SubmissionUseCaseImpl } from "../src/app/usecases/submission/submissionUseCase";
 import { SubmissionController } from "../src/app/usecases/submission/submissionController";
@@ -83,22 +86,10 @@ describe("Auth UseCase & Controller (DI + Zod)", () => {
   });
 });
 
-describe("RBAC Middlewares", () => {
-  it("ADMIN deve passar em requireRoles independente da lista", () => {
+describe("RBAC Middlewares, Escopos, Horário e Governança", () => {
+  it("ADMIN NÃO deve ter bypass cego em requireRoles quando ADMIN não estiver listado", () => {
     const mw = requireRoles("TI");
-    const req: any = { user: { id: "u1", role: "ADMIN" } };
-    const res = createMockRes();
-    let called = false;
-
-    mw(req, res, () => {
-      called = true;
-    });
-    assert.equal(called, true);
-  });
-
-  it("PROFESSOR deve receber 403 FORBIDDEN_ROLE em rota restrita", () => {
-    const mw = requireRoles("ADMIN", "TI");
-    const req: any = { user: { id: "u2", role: "PROFESSOR" } };
+    const req: any = { user: { id: "u1", role: "ADMIN", status: "ACTIVE", accessSchedule: "FULL" } };
     const res = createMockRes();
     let called = false;
 
@@ -110,24 +101,97 @@ describe("RBAC Middlewares", () => {
     assert.equal(res.body.code, "FORBIDDEN_ROLE");
   });
 
-  it("requirePermission deve bloquear nível view em operação full e liberar nível full", async () => {
-    const viewOnlyMw = requirePermission("posts", "full", async () => ({ level: "view" }));
+  it("ADMIN deve ser bloqueado por requirePermission se tiver revogação explícita (level: 'none')", async () => {
+    const mw = requirePermission("posts", "view", async () => ({ level: "none" }));
+    const req: any = { user: { id: "u1", role: "ADMIN", status: "ACTIVE", accessSchedule: "FULL" } };
+    const res = createMockRes();
+    let called = false;
+
+    await mw(req, res, () => {
+      called = true;
+    });
+    assert.equal(called, false);
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.code, "FORBIDDEN_MODULE");
+  });
+
+  it("PROFESSOR deve receber 403 FORBIDDEN_ROLE em rota restrita", () => {
+    const mw = requireRoles("ADMIN", "TI");
+    const req: any = { user: { id: "u2", role: "PROFESSOR", status: "ACTIVE", accessSchedule: "FULL" } };
+    const res = createMockRes();
+    let called = false;
+
+    mw(req, res, () => {
+      called = true;
+    });
+    assert.equal(called, false);
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.code, "FORBIDDEN_ROLE");
+  });
+
+  it("requirePermission deve respeitar hierarquia none < view < editor < full", async () => {
+    const editorOnly = requirePermission("posts", "full", async () => ({ level: "editor" }));
     const res1 = createMockRes();
     let next1 = false;
-    await viewOnlyMw({ user: { id: "u3", role: "COORDENACAO" } } as any, res1, () => {
+    await editorOnly({ user: { id: "u3", role: "COORDENACAO", status: "ACTIVE" } } as any, res1, () => {
       next1 = true;
     });
     assert.equal(next1, false);
     assert.equal(res1.statusCode, 403);
     assert.equal(res1.body.code, "INSUFFICIENT_LEVEL");
 
-    const fullMw = requirePermission("posts", "full", async () => ({ level: "full" }));
+    const editorPass = requirePermission("posts", "editor", async () => ({ level: "editor" }));
     const res2 = createMockRes();
     let next2 = false;
-    await fullMw({ user: { id: "u3", role: "COORDENACAO" } } as any, res2, () => {
+    await editorPass({ user: { id: "u3", role: "PROFESSOR", status: "ACTIVE" } } as any, res2, () => {
       next2 = true;
     });
     assert.equal(next2, true);
+  });
+
+  it("isWithinAccessSchedule deve validar horário comercial (BRT) e dias úteis", () => {
+    // Terça-feira 10:00 BRT = 13:00 UTC (2026-12-01)
+    const tuesdayMorning = new Date("2026-12-01T13:00:00Z");
+    // Terça-feira 22:00 BRT = 2026-12-02T01:00:00Z
+    const tuesdayNight = new Date("2026-12-02T01:00:00Z");
+    // Domingo 10:00 BRT = 2026-12-06T13:00:00Z
+    const sundayMorning = new Date("2026-12-06T13:00:00Z");
+
+    assert.equal(isWithinAccessSchedule("FULL", "ADMIN", sundayMorning).allowed, true);
+    assert.equal(isWithinAccessSchedule("BUSINESS_HOURS", "SECRETARIA", tuesdayMorning).allowed, true);
+    assert.equal(isWithinAccessSchedule("BUSINESS_HOURS", "ADMIN", tuesdayNight).allowed, false);
+    assert.equal(isWithinAccessSchedule("WEEKDAYS", "PROFESSOR", sundayMorning).allowed, false);
+  });
+
+  it("Governança de usuários deve impedir escalada para ADMIN por TI e auto-exclusão", () => {
+    assert.throws(
+      () => assertCanCreateUser("TI", "ADMIN"),
+      (err: unknown) => err instanceof GovernanceError && err.statusCode === 403
+    );
+
+    assert.throws(
+      () =>
+        assertCanModifyUser({
+          actorId: "u-admin",
+          actorRole: "ADMIN",
+          targetId: "u-admin",
+          currentTargetRole: "ADMIN",
+          isDelete: true,
+        }),
+      (err: unknown) => err instanceof GovernanceError && err.statusCode === 400
+    );
+
+    assert.throws(
+      () =>
+        assertCanModifyUser({
+          actorId: "u-ti",
+          actorRole: "TI",
+          targetId: "u-admin",
+          currentTargetRole: "ADMIN",
+          nextStatus: "BLOCKED",
+        }),
+      (err: unknown) => err instanceof GovernanceError && err.statusCode === 403
+    );
   });
 });
 
@@ -180,6 +244,24 @@ describe("Posts UseCase (DI)", () => {
     assert.equal(capturedFilters.page, 2);
     assert.equal(capturedFilters.limit, 7);
     assert.equal(res.body.meta.totalPages, 2);
+  });
+
+  it("PostUpdaterController deve bloquear PROFESSOR ao tentar editar post de outro autor (HTTP 403)", async () => {
+    const controller = new PostUpdaterController(
+      { update: async () => null, togglePublish: async () => null },
+      { postsGetById: async () => ({ id: "p99", authorId: "outro-prof" } as any) }
+    );
+
+    const req: any = {
+      params: { id: "p99" },
+      body: { title: "Tentativa indevida" },
+      user: { id: "prof-1", role: "PROFESSOR" },
+    };
+    const res = createMockRes();
+
+    await controller.update(req, res);
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.code, "FORBIDDEN_OWNERSHIP");
   });
 });
 

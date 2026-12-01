@@ -1,88 +1,208 @@
 import type { Response, NextFunction } from "express";
+import type { UserRole } from "@prisma/client";
 import type { CustomRequest } from "./authMiddleware";
 import PrismaSinglentonConnection from "../../infrastructure/database/prisma/prismaSinglentonConnecion";
-import type { UserRole } from "@prisma/client";
+import { isWithinAccessSchedule } from "../validators/accessScheduleHelper";
 
 const prisma = PrismaSinglentonConnection.getConnection();
 
+export type PermissionLevel = "none" | "view" | "editor" | "full";
+export type ModuleKey =
+  | "agenda"
+  | "posts"
+  | "banners"
+  | "tags"
+  | "users"
+  | "materials"
+  | "submissions"
+  | "notifications"
+  | "logs";
+
+const LEVEL_WEIGHT: Record<PermissionLevel, number> = {
+  none: 0,
+  view: 1,
+  editor: 2,
+  full: 3,
+};
+
+export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, Record<ModuleKey, PermissionLevel>> = {
+  ADMIN: {
+    agenda: "full",
+    posts: "full",
+    banners: "full",
+    tags: "full",
+    users: "full",
+    materials: "full",
+    submissions: "full",
+    notifications: "full",
+    logs: "view",
+  },
+  TI: {
+    agenda: "full",
+    posts: "full",
+    banners: "full",
+    tags: "full",
+    users: "full",
+    materials: "full",
+    submissions: "full",
+    notifications: "full",
+    logs: "view",
+  },
+  COORDENACAO: {
+    agenda: "full",
+    posts: "full",
+    banners: "full",
+    tags: "full",
+    users: "view",
+    materials: "full",
+    submissions: "editor",
+    notifications: "editor",
+    logs: "none",
+  },
+  SECRETARIA: {
+    agenda: "editor",
+    posts: "none",
+    banners: "none",
+    tags: "view",
+    users: "view",
+    materials: "full",
+    submissions: "full",
+    notifications: "editor",
+    logs: "none",
+  },
+  PROFESSOR: {
+    agenda: "view",
+    posts: "editor",
+    banners: "none",
+    tags: "view",
+    users: "none",
+    materials: "view",
+    submissions: "none",
+    notifications: "view",
+    logs: "none",
+  },
+};
+
+function validateAccountAndSchedule(req: CustomRequest, res: Response): UserRole | null {
+  if (!req.user) {
+    res.status(401).json({ message: "Usuário não autenticado." });
+    return null;
+  }
+
+  const status = String(req.user.status || "ACTIVE").toUpperCase();
+  if (status === "BLOCKED" || status === "INACTIVE") {
+    res.status(403).json({
+      message: "Sua conta está inativa ou bloqueada.",
+      code: "ACCOUNT_INACTIVE",
+    });
+    return null;
+  }
+
+  const userRole = String(req.user.role || "").toUpperCase() as UserRole;
+  const scheduleCheck = isWithinAccessSchedule(req.user.accessSchedule, userRole);
+  if (!scheduleCheck.allowed) {
+    res.status(403).json({
+      message: scheduleCheck.reason || "Acesso bloqueado fora do horário permitido.",
+      code: "OUTSIDE_ACCESS_SCHEDULE",
+    });
+    return null;
+  }
+
+  return userRole;
+}
+
+export function resolveEffectivePermission(
+  userRole: UserRole,
+  moduleKey: string,
+  explicitLevel?: string | null
+): PermissionLevel {
+  if (explicitLevel && explicitLevel in LEVEL_WEIGHT) {
+    return explicitLevel as PermissionLevel;
+  }
+  const roleDefaults = DEFAULT_ROLE_PERMISSIONS[userRole];
+  return roleDefaults?.[moduleKey as ModuleKey] ?? "none";
+}
+
 /**
- * Middleware para exigir roles específicas
- * ADMIN sempre tem acesso universal
+ * Exige que o usuário ativo esteja dentro da lista explícita de roles permitidas
+ * (sem bypass cego para ADMIN) e dentro da janela de horário da conta.
  */
 export const requireRoles = (...allowedRoles: UserRole[]) => {
-    return (req: CustomRequest, res: Response, next: NextFunction) => {
-        if (!req.user) {
-            return res.status(401).json({ message: "Usuário não autenticado." });
-        }
+  return (req: CustomRequest, res: Response, next: NextFunction) => {
+    const userRole = validateAccountAndSchedule(req, res);
+    if (!userRole) return;
 
-        const userRole = req.user.role as UserRole;
+    if (allowedRoles.includes(userRole)) {
+      return next();
+    }
 
-        // ADMIN sempre passa
-        if (userRole === "ADMIN") {
-            return next();
-        }
-
-        if (allowedRoles.includes(userRole)) {
-            return next();
-        }
-
-        return res.status(403).json({
-            message: "Acesso negado: perfil sem permissão para executar esta operação.",
-            code: "FORBIDDEN_ROLE",
-        });
-    };
+    return res.status(403).json({
+      message: "Acesso negado: perfil sem permissão para executar esta operação.",
+      code: "FORBIDDEN_ROLE",
+    });
+  };
 };
 
 /**
- * Middleware para exigir nível de permissão modular
+ * Exige nível mínimo de permissão modular (`view` < `editor` < `full`).
+ * Respeita revogações/customizações explícitas em `user_permissions` inclusive para ADMIN e TI.
  */
 export const requirePermission = (
-    moduleKey: string,
-    minLevel: "view" | "full" = "view",
-    findPermission?: (userId: string, moduleKey: string) => Promise<{ level: string } | null>
+  moduleKey: string,
+  minLevel: Exclude<PermissionLevel, "none"> = "view",
+  findPermission?: (userId: string, moduleKey: string) => Promise<{ level: string } | null>
 ) => {
-    const lookupPermission =
-        findPermission ??
-        ((userId: string, key: string) =>
-            prisma.userPermission.findUnique({
-                where: {
-                    userId_moduleKey: {
-                        userId,
-                        moduleKey: key,
-                    },
-                },
-            }));
+  const lookupPermission =
+    findPermission ??
+    ((userId: string, key: string) =>
+      prisma.userPermission.findUnique({
+        where: {
+          userId_moduleKey: {
+            userId,
+            moduleKey: key,
+          },
+        },
+      }));
 
-    return async (req: CustomRequest, res: Response, next: NextFunction) => {
-        if (!req.user) {
-            return res.status(401).json({ message: "Usuário não autenticado." });
-        }
+  return async (req: CustomRequest, res: Response, next: NextFunction) => {
+    const userRole = validateAccountAndSchedule(req, res);
+    if (!userRole) return;
 
-        const userRole = req.user.role as UserRole;
-        if (userRole === "ADMIN") {
-            return next();
-        }
+    try {
+      const record = await lookupPermission(req.user.id, moduleKey);
+      const effectiveLevel = resolveEffectivePermission(
+        userRole,
+        moduleKey,
+        record?.level?.toLowerCase()
+      );
 
-        try {
-            const permission = await lookupPermission(req.user.id, moduleKey);
+      if (effectiveLevel === "none") {
+        return res.status(403).json({
+          message: `Acesso negado: sem permissão para o módulo ${moduleKey}.`,
+          code: "FORBIDDEN_MODULE",
+        });
+      }
 
-            if (!permission || permission.level === "none") {
-                return res.status(403).json({
-                    message: `Acesso negado: sem permissão para o módulo ${moduleKey}.`,
-                    code: "FORBIDDEN_MODULE",
-                });
-            }
+      if (LEVEL_WEIGHT[effectiveLevel] < LEVEL_WEIGHT[minLevel]) {
+        return res.status(403).json({
+          message: `Acesso negado: permissão insuficiente para modificação no módulo ${moduleKey}.`,
+          code: "INSUFFICIENT_LEVEL",
+        });
+      }
 
-            if (minLevel === "full" && permission.level !== "full") {
-                return res.status(403).json({
-                    message: `Acesso negado: permissão insuficiente para modificação no módulo ${moduleKey}.`,
-                    code: "INSUFFICIENT_LEVEL",
-                });
-            }
-
-            return next();
-        } catch (error) {
-            return res.status(500).json({ message: "Erro ao validar permissões do usuário." });
-        }
-    };
+      return next();
+    } catch {
+      return res.status(500).json({ message: "Erro ao validar permissões do usuário." });
+    }
+  };
 };
+
+/**
+ * Middleware composto: exige Role explícito + Permissão granular no módulo.
+ */
+export const requireScope = (
+  moduleKey: ModuleKey,
+  minLevel: Exclude<PermissionLevel, "none">,
+  allowedRoles: UserRole[],
+  findPermission?: (userId: string, moduleKey: string) => Promise<{ level: string } | null>
+) => [requireRoles(...allowedRoles), requirePermission(moduleKey, minLevel, findPermission)];

@@ -68,16 +68,20 @@ export default class ResetPasswordServiceImpl implements ResetPasswordService {
                 return false;
             }
 
-            let targetId = userId;
-            if (!targetId && targetEmail) {
-                const user = await this.authRepository.getUserByEmail(targetEmail);
-                if (!user) return false;
-                targetId = user.id;
-            } else if (targetId) {
-                const user = await this.authRepository.getUserById(targetId);
-                if (!user) return false;
+            const targetUser = userId
+                ? await this.authRepository.getUserById(userId)
+                : targetEmail
+                ? await this.authRepository.getUserByEmail(targetEmail)
+                : null;
+
+            if (!targetUser) return false;
+
+            // TI não pode redefinir senha de uma conta ADMIN
+            if (adminRole !== "ADMIN" && String(targetUser.role || "").toUpperCase() === "ADMIN") {
+                return false;
             }
 
+            const targetId = targetUser.id;
             if (!targetId) return false;
 
             const saltRounds = 10;

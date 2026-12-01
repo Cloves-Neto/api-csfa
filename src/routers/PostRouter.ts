@@ -4,7 +4,7 @@ import PostCreatorController from "../app/usecases/post/creator/postCreatorContr
 import PostUpdaterController from "../app/usecases/post/updater/postUpdaterController";
 import PostDeleterController from "../app/usecases/post/deleter/postDeleterController";
 import { authMiddleware, optionalAuthMiddleware, type CustomRequest } from "../app/middlewares/authMiddleware";
-import { requireRoles } from "../app/middlewares/rbacMiddleware";
+import { requireScope } from "../app/middlewares/rbacMiddleware";
 import PrismaSinglentonConnection from "../infrastructure/database/prisma/prismaSinglentonConnecion";
 import { NotificationService } from "../app/services/NotificationService";
 import { AuditLogService } from "../app/services/AuditLogService";
@@ -17,8 +17,11 @@ const postCreatorController = new PostCreatorController();
 const postUpdaterController = new PostUpdaterController();
 const postDeleterController = new PostDeleterController();
 
-// 1. Fila de Revisão (Apenas ADMIN, COORDENACAO e TI)
-PostsRouter.get("/review-queue", authMiddleware, requireRoles("ADMIN", "COORDENACAO", "TI"), async (req: CustomRequest, res) => {
+const postEditorialScope = requireScope("posts", "full", ["ADMIN", "COORDENACAO", "TI"]) as any[];
+const postWriteScope = requireScope("posts", "editor", ["ADMIN", "COORDENACAO", "TI", "PROFESSOR"]) as any[];
+
+// 1. Fila de Revisão (Apenas ADMIN, COORDENACAO e TI com escopo full)
+PostsRouter.get("/review-queue", authMiddleware, ...postEditorialScope, async (req: CustomRequest, res) => {
     try {
         const posts = await prisma.post.findMany({
             where: { status: "PENDING_REVIEW" },
@@ -56,7 +59,7 @@ PostsRouter.get("/my-posts", authMiddleware, async (req: CustomRequest, res) => 
 });
 
 // 3. Submeter Post para Revisão
-PostsRouter.post("/:id/submit-review", authMiddleware, async (req: CustomRequest, res) => {
+PostsRouter.post("/:id/submit-review", authMiddleware, ...postWriteScope, async (req: CustomRequest, res) => {
     try {
         const id = String(req.params.id);
         const post = await prisma.post.findUnique({ 
@@ -68,7 +71,7 @@ PostsRouter.post("/:id/submit-review", authMiddleware, async (req: CustomRequest
             return res.status(404).json({ message: "Post não encontrado." });
         }
 
-        if (req.user.role !== "ADMIN" && post.authorId !== req.user.id) {
+        if (req.user.role === "PROFESSOR" && post.authorId !== req.user.id) {
             return res.status(403).json({ message: "Você não tem permissão para submeter este post." });
         }
 
@@ -109,7 +112,7 @@ PostsRouter.post("/:id/submit-review", authMiddleware, async (req: CustomRequest
 });
 
 // 4. Aprovar Post (Apenas ADMIN, COORDENACAO e TI)
-PostsRouter.post("/:id/approve", authMiddleware, requireRoles("ADMIN", "COORDENACAO", "TI"), async (req: CustomRequest, res) => {
+PostsRouter.post("/:id/approve", authMiddleware, ...postEditorialScope, async (req: CustomRequest, res) => {
     try {
         const id = String(req.params.id);
         const post = await prisma.post.findUnique({ where: { id } });
@@ -155,7 +158,7 @@ PostsRouter.post("/:id/approve", authMiddleware, requireRoles("ADMIN", "COORDENA
 });
 
 // 5. Devolver Post com Observações (Apenas ADMIN, COORDENACAO e TI)
-PostsRouter.post("/:id/return", authMiddleware, requireRoles("ADMIN", "COORDENACAO", "TI"), async (req: CustomRequest, res) => {
+PostsRouter.post("/:id/return", authMiddleware, ...postEditorialScope, async (req: CustomRequest, res) => {
     try {
         const id = String(req.params.id);
         const { reviewNotes } = req.body;
@@ -211,12 +214,11 @@ PostsRouter.get("/posts", optionalAuthMiddleware as any, postGetterController.ge
 PostsRouter.get("/:id", optionalAuthMiddleware as any, postGetterController.getById.bind(postGetterController));
 PostsRouter.get("/posts/:postId", optionalAuthMiddleware as any, postGetterController.getById.bind(postGetterController)); // Compatibilidade
 
-// Rotas Protegidas (Escrita)
-const postWriteRoles = requireRoles("ADMIN", "COORDENACAO", "TI", "PROFESSOR");
-PostsRouter.post("/", authMiddleware as any, postWriteRoles, postCreatorController.create.bind(postCreatorController));
-PostsRouter.post("/posts", authMiddleware as any, postWriteRoles, postCreatorController.create.bind(postCreatorController)); // Compatibilidade
-PostsRouter.put("/:id", authMiddleware as any, postWriteRoles, postUpdaterController.update.bind(postUpdaterController));
-PostsRouter.patch("/:id/publish", authMiddleware as any, requireRoles("ADMIN", "COORDENACAO", "TI"), postUpdaterController.togglePublish.bind(postUpdaterController));
-PostsRouter.delete("/:id", authMiddleware as any, requireRoles("ADMIN", "COORDENACAO", "TI"), postDeleterController.delete.bind(postDeleterController));
+// Rotas Protegidas (Escrita com Role + Permissão granular + Ownership para PROFESSOR)
+PostsRouter.post("/", authMiddleware as any, ...postWriteScope, postCreatorController.create.bind(postCreatorController));
+PostsRouter.post("/posts", authMiddleware as any, ...postWriteScope, postCreatorController.create.bind(postCreatorController)); // Compatibilidade
+PostsRouter.put("/:id", authMiddleware as any, ...postWriteScope, postUpdaterController.update.bind(postUpdaterController));
+PostsRouter.patch("/:id/publish", authMiddleware as any, ...postEditorialScope, postUpdaterController.togglePublish.bind(postUpdaterController));
+PostsRouter.delete("/:id", authMiddleware as any, ...postEditorialScope, postDeleterController.delete.bind(postDeleterController));
 
 export default PostsRouter;

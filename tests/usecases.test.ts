@@ -9,9 +9,15 @@ import { createAuthMiddleware } from "../src/app/middlewares/authMiddleware";
 import { auth, resolveTrustedOrigins } from "../src/infrastructure/auth/betterAuth";
 import { isWithinAccessSchedule } from "../src/app/validators/accessScheduleHelper";
 import { assertCanCreateUser, assertCanModifyUser, GovernanceError } from "../src/app/validators/userGovernanceHelper";
+import { sanitizeRichHtml } from "../src/app/validators/htmlSanitizer";
+import { validateFileSignature } from "../src/app/validators/magicBytesValidator";
 import PostCreatorServiceImpl from "../src/app/usecases/post/creator/postCreatorServiceImpl";
 import PostUpdaterController from "../src/app/usecases/post/updater/postUpdaterController";
 import PostGetterController from "../src/app/usecases/post/getter/postGetterController";
+import BannerCreatorServiceImpl from "../src/app/usecases/banner/creator/bannerCreatorServiceImpl";
+import DashboardGetterServiceImpl from "../src/app/usecases/dashboard/getter/dashboardGetterServiceImpl";
+import RegisterController from "../src/app/usecases/auth/register/registerController";
+import ResetPasswordController from "../src/app/usecases/auth/reset/resetPasswordController";
 import { SubmissionUseCaseImpl } from "../src/app/usecases/submission/submissionUseCase";
 import { SubmissionController } from "../src/app/usecases/submission/submissionController";
 import { SseManager } from "../src/app/services/SseManager";
@@ -465,5 +471,99 @@ describe("BetterAuth Config, Trusted Origins & AuthMiddleware Híbrido", () => {
     assert.equal(nextCalled, true);
     assert.equal(req.user.id, "u-jwt-1");
     assert.equal(req.user.role, "TI");
+  });
+});
+
+describe("Sanitização XSS, Magic Bytes, Limpeza de Storage, Cache Dashboard & Auth Zod", () => {
+  it("sanitizeRichHtml deve remover scripts, iframes, eventos inline e javascript: preservando HTML seguro", () => {
+    const dirty =
+      '<p>Bem-vindo <strong>CSFA</strong></p><script>alert(1)</script><iframe src="https://evil.com"></iframe><img src="x" onerror="alert(2)"><a href="javascript:alert(3)">Link</a>';
+    const clean = sanitizeRichHtml(dirty);
+
+    assert.equal(clean.includes("<script"), false);
+    assert.equal(clean.includes("<iframe"), false);
+    assert.equal(clean.includes("onerror"), false);
+    assert.equal(clean.includes("javascript:"), false);
+    assert.match(clean, /<p>Bem-vindo <strong>CSFA<\/strong><\/p>/);
+  });
+
+  it("validateFileSignature deve validar PNG/PDF por magic bytes e bloquear spoofing / SVG com XSS", () => {
+    const validPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+    const validPdf = Buffer.from("%PDF-1.7\n...", "utf8");
+    const fakePng = Buffer.from("MZ-this-is-not-a-png", "utf8");
+    const maliciousSvg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', "utf8");
+
+    assert.equal(validateFileSignature(validPng, "image/png", "foto.png").valid, true);
+    assert.equal(validateFileSignature(validPdf, "application/pdf", "lista.pdf").valid, true);
+    assert.equal(validateFileSignature(fakePng, "image/png", "foto.png").valid, false);
+    assert.equal(validateFileSignature(maliciousSvg, "image/svg+xml", "icone.svg").valid, false);
+  });
+
+  it("BannerCreatorServiceImpl deve limpar imagem órfã no storage se criação no banco retornar null", async () => {
+    let deletedUrl: string | null | undefined = null;
+    const service = new BannerCreatorServiceImpl(
+      { createBanner: async () => null },
+      async (url) => {
+        deletedUrl = url;
+        return true;
+      }
+    );
+
+    const created = await service.create({
+      title: "Banner Teste",
+      imageUrl: "https://proj.supabase.co/storage/v1/object/public/csfa-media/banners/teste.png",
+    });
+
+    assert.equal(created, null);
+    assert.equal(
+      deletedUrl,
+      "https://proj.supabase.co/storage/v1/object/public/csfa-media/banners/teste.png"
+    );
+  });
+
+  it("DashboardGetterServiceImpl deve cachear métricas por 30s e recarregar após invalidateCache()", async () => {
+    DashboardGetterServiceImpl.invalidateCache();
+    let repoCalls = 0;
+
+    const service = new DashboardGetterServiceImpl({
+      getMetrics: async () => {
+        repoCalls += 1;
+        return {
+          posts: { total: repoCalls, published: 1, drafts: 0 },
+          events: { total: 2, confirmed: 2, upcoming: 1 },
+          banners: { total: 1, active: 1, inactive: 0 },
+          users: { total: 5, active: 5, blocked: 0 },
+          submissions: { total: 3, pending: 1 },
+        };
+      },
+    });
+
+    const first = await service.getMetrics();
+    const second = await service.getMetrics();
+    assert.equal(repoCalls, 1);
+    assert.equal(first.posts.total, 1);
+    assert.equal(second.posts.total, 1);
+
+    DashboardGetterServiceImpl.invalidateCache();
+    const third = await service.getMetrics();
+    assert.equal(repoCalls, 2);
+    assert.equal(third.posts.total, 2);
+  });
+
+  it("RegisterController e ResetPasswordController devem rejeitar payloads inválidos com HTTP 400 via Zod", async () => {
+    const registerCtrl = new RegisterController({ register: async () => null });
+    const resReg = createMockRes();
+    await registerCtrl.register({ body: { firstName: "Ana", email: "invalido", password: "123" } } as any, resReg);
+    assert.equal(resReg.statusCode, 400);
+
+    const resetCtrl = new ResetPasswordController({
+      requestReset: async () => true,
+      confirmReset: async () => true,
+      adminReset: async () => true,
+    });
+    const resReset = createMockRes();
+    await resetCtrl.confirmReset({ body: { token: "abc", newPassword: "123" } } as any, resReset);
+    assert.equal(resReset.statusCode, 400);
+    assert.match(resReset.body.message, /6 caracteres/);
   });
 });

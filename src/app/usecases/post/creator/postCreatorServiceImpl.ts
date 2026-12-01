@@ -1,5 +1,6 @@
 import { PostGetterRepository } from "../../../repositories/post/postGetterRepository";
 import { PostCreatorRepository } from "../../../repositories/post/postCreatorRepository";
+import { sanitizeRichHtml } from "../../../validators/htmlSanitizer";
 import type { IPostProps } from "../../../models/iPostProps";
 import type PostCreatorService from "./postCreatorService";
 import type { ICreatePostDTO } from "./postCreatorService";
@@ -27,11 +28,14 @@ export default class PostCreatorServiceImpl implements PostCreatorService {
             slug = `${slug}-${Date.now().toString().slice(-4)}`;
         }
 
+        const sanitizedContent = sanitizeRichHtml(data.content);
+        const sanitizedExcerpt = data.excerpt ? sanitizeRichHtml(data.excerpt) : null;
+
         const post = await this.postCreatorRepository.createPost({
             title: data.title,
-            content: data.content,
+            content: sanitizedContent,
             slug,
-            excerpt: data.excerpt ?? null,
+            excerpt: sanitizedExcerpt,
             coverImageId: data.coverImageId ?? null,
             isEvent: data.isEvent ?? false,
             authorId: data.authorId,
@@ -43,4 +47,3 @@ export default class PostCreatorServiceImpl implements PostCreatorService {
         return post;
     }
 }
-

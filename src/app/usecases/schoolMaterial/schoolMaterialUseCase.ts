@@ -8,6 +8,7 @@ import {
   type ISchoolMaterialRepository,
   type PublicMaterialFilter,
 } from "../../repositories/schoolMaterial/schoolMaterialRepository";
+import { uploadService } from "../upload/UploadService";
 
 export interface ISchoolMaterialUseCase {
   listPublic(filter: PublicMaterialFilter): Promise<any[]>;
@@ -19,7 +20,8 @@ export interface ISchoolMaterialUseCase {
 export class SchoolMaterialUseCaseImpl implements ISchoolMaterialUseCase {
   constructor(
     private readonly materialRepo: ISchoolMaterialRepository = new SchoolMaterialRepository(),
-    private readonly auditRepo: IAuditLogRepository = new AuditLogRepository()
+    private readonly auditRepo: IAuditLogRepository = new AuditLogRepository(),
+    private readonly cleanupStorageFn: (url?: string | null) => Promise<boolean> = uploadService.deleteByUrl.bind(uploadService)
   ) {}
 
   async listPublic(filter: PublicMaterialFilter): Promise<any[]> {
@@ -31,7 +33,25 @@ export class SchoolMaterialUseCaseImpl implements ISchoolMaterialUseCase {
   }
 
   async create(input: CreateSchoolMaterialInput, ipAddress?: string): Promise<any> {
-    const material = await this.materialRepo.replaceAndCreate(input);
+    const previous = await this.materialRepo.listByGrade(
+      input.academicYear,
+      input.segment,
+      input.grade
+    );
+
+    let material: any;
+    try {
+      material = await this.materialRepo.replaceAndCreate(input);
+    } catch (error) {
+      await this.cleanupStorageFn(input.fileUrl);
+      throw error;
+    }
+
+    for (const oldItem of previous) {
+      if (oldItem?.fileUrl && oldItem.fileUrl !== input.fileUrl) {
+        await this.cleanupStorageFn(oldItem.fileUrl);
+      }
+    }
 
     await this.auditRepo.create({
       userId: input.uploadedById,
@@ -45,7 +65,12 @@ export class SchoolMaterialUseCaseImpl implements ISchoolMaterialUseCase {
   }
 
   async delete(id: string, actorId: string, ipAddress?: string): Promise<void> {
+    const existing = await this.materialRepo.findById(id);
     await this.materialRepo.delete(id);
+
+    if (existing?.fileUrl) {
+      await this.cleanupStorageFn(existing.fileUrl);
+    }
 
     await this.auditRepo.create({
       userId: actorId,

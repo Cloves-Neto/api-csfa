@@ -1,12 +1,20 @@
-import { Request, Response } from "express";
-import { uploadService } from "./UploadService";
+import type { Request, Response } from "express";
+import { FileSignatureError, uploadService } from "./UploadService";
 
 export class UploadController {
-  /**
-   * Endpoint genérico de upload
-   * POST /upload
-   * Body FormData: file (arquivo), folder (opcional: "banners", "posts", "documentos", etc.)
-   */
+  private handleError(error: any, fallbackMessage: string, res: Response): Response {
+    if (error instanceof FileSignatureError) {
+      return res.status(400).json({
+        success: false,
+        error: error.message,
+      });
+    }
+    return res.status(500).json({
+      success: false,
+      error: error.message || fallbackMessage,
+    });
+  }
+
   async handle(req: Request, res: Response): Promise<Response> {
     try {
       if (!req.file) {
@@ -17,29 +25,15 @@ export class UploadController {
       }
 
       const folder = (req.body.folder as string) || "geral";
+      const result = await uploadService.uploadFile({ file: req.file, folder });
 
-      const result = await uploadService.uploadFile({
-        file: req.file,
-        folder,
-      });
-
-      return res.status(201).json({
-        success: true,
-        data: result,
-      });
+      return res.status(201).json({ success: true, data: result });
     } catch (error: any) {
       console.error("Erro no UploadController:", error);
-      return res.status(500).json({
-        success: false,
-        error: error.message || "Erro interno ao processar upload.",
-      });
+      return this.handleError(error, "Erro interno ao processar upload.", res);
     }
   }
 
-  /**
-   * Endpoint específico para upload de Banners
-   * POST /upload/banner
-   */
   async handleBanner(req: Request, res: Response): Promise<Response> {
     try {
       if (!req.file) {
@@ -49,28 +43,14 @@ export class UploadController {
         });
       }
 
-      const result = await uploadService.uploadFile({
-        file: req.file,
-        folder: "banners",
-      });
-
-      return res.status(201).json({
-        success: true,
-        data: result,
-      });
+      const result = await uploadService.uploadFile({ file: req.file, folder: "banners" });
+      return res.status(201).json({ success: true, data: result });
     } catch (error: any) {
       console.error("Erro no UploadController (Banner):", error);
-      return res.status(500).json({
-        success: false,
-        error: error.message || "Erro interno ao processar upload de banner.",
-      });
+      return this.handleError(error, "Erro interno ao processar upload de banner.", res);
     }
   }
 
-  /**
-   * Endpoint específico para upload de capa/imagens de Postagens
-   * POST /upload/post
-   */
   async handlePost(req: Request, res: Response): Promise<Response> {
     try {
       if (!req.file) {
@@ -80,27 +60,14 @@ export class UploadController {
         });
       }
 
-      const result = await uploadService.uploadFile({
-        file: req.file,
-        folder: "posts",
-      });
-
-      return res.status(201).json({
-        success: true,
-        data: result,
-      });
+      const result = await uploadService.uploadFile({ file: req.file, folder: "posts" });
+      return res.status(201).json({ success: true, data: result });
     } catch (error: any) {
       console.error("Erro no UploadController (Post):", error);
-      return res.status(500).json({
-        success: false,
-        error: error.message || "Erro interno ao processar upload de postagem.",
-      });
+      return this.handleError(error, "Erro interno ao processar upload de postagem.", res);
     }
   }
-  /**
-   * Endpoint específico para upload de Listas de Material Escolar
-   * POST /upload/school-material
-   */
+
   async handleSchoolMaterial(req: Request, res: Response): Promise<Response> {
     try {
       if (!req.file) {
@@ -110,24 +77,13 @@ export class UploadController {
         });
       }
 
-      const result = await uploadService.uploadFile({
-        file: req.file,
-        folder: "school_materials",
-      });
-
-      return res.status(201).json({
-        success: true,
-        data: result,
-      });
+      const result = await uploadService.uploadFile({ file: req.file, folder: "school_materials" });
+      return res.status(201).json({ success: true, data: result });
     } catch (error: any) {
       console.error("Erro no UploadController (SchoolMaterial):", error);
-      return res.status(500).json({
-        success: false,
-        error: error.message || "Erro interno ao processar upload de material escolar.",
-      });
+      return this.handleError(error, "Erro interno ao processar upload de material escolar.", res);
     }
   }
 }
 
 export const uploadController = new UploadController();
-

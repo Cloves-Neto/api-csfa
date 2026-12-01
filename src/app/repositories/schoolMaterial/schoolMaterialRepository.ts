@@ -15,6 +15,8 @@ export interface CreateSchoolMaterialInput {
 }
 
 export interface ISchoolMaterialRepository {
+  findById(id: string): Promise<any | null>;
+  listByGrade(academicYear: number, segment: string, grade: string): Promise<any[]>;
   listPublic(filter: PublicMaterialFilter): Promise<any[]>;
   listAdmin(): Promise<any[]>;
   replaceAndCreate(data: CreateSchoolMaterialInput): Promise<any>;
@@ -23,6 +25,17 @@ export interface ISchoolMaterialRepository {
 
 export class SchoolMaterialRepository implements ISchoolMaterialRepository {
   private readonly prisma = PrismaSinglentonConnection.getConnection();
+
+  async findById(id: string): Promise<any | null> {
+    return this.prisma.schoolMaterial.findUnique({ where: { id } });
+  }
+
+  async listByGrade(academicYear: number, segment: string, grade: string): Promise<any[]> {
+    return this.prisma.schoolMaterial.findMany({
+      where: { academicYear, segment, grade },
+      select: { id: true, fileUrl: true },
+    });
+  }
 
   async listPublic(filter: PublicMaterialFilter): Promise<any[]> {
     const where: any = { isActive: true };

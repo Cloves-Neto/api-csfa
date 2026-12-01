@@ -1,15 +1,17 @@
-# Ignorar dependências locais
+# Ignorar dependências e builds locais
 node_modules/
+dist/
 docs/
 
-# Ignorar arquivos de ambiente locais 
+# Ignorar arquivos de ambiente locais
 .env
 .env.*
 !.env.example
 
 # Ignorar arquivos de log e git
-npm-debug.log
-yarn-error.log
+*.log
+npm-debug.log*
+yarn-error.log*
 .git/
 .gitignore
 

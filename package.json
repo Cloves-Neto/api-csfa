@@ -2,10 +2,13 @@
   "name": "api-csfa",
   "version": "1.0.0",
   "description": "",
-  "main": "src/app/server.ts",
+  "main": "dist/src/app/server.js",
   "scripts": {
     "dev": "tsx watch src/app/server.ts",
-    "postinstall": "prisma skills sync || exit 0"
+    "build": "tsc",
+    "start": "node dist/src/app/server.js",
+    "prisma:generate": "prisma generate",
+    "seed:prod": "node dist/prisma/seed.js"
   },
   "repository": {
     "type": "git",
@@ -31,6 +34,7 @@
     "multer": "^2.3.0",
     "node-cron": "^4.6.0",
     "nodemailer": "^10.0.2",
+    "prisma": "^6.19.3",
     "zod": "^4.5.4"
   },
   "devDependencies": {
@@ -42,7 +46,6 @@
     "@types/node": "^26.5.0",
     "@types/node-cron": "^3.0.11",
     "@types/nodemailer": "^8.0.1",
-    "prisma": "^6.19.3",
     "tsx": "^4.23.13",
     "typescript": "^5.9.3"
   },

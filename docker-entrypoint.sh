@@ -13,7 +13,11 @@ fi
 
 if [ "$RUN_SEED" = "true" ]; then
   echo "🌱 Executando seed inicial do banco de dados..."
-  npx prisma db seed || echo "⚠️ Aviso: falha ao executar seed ou seed já aplicado."
+  if [ -f "./dist/prisma/seed.js" ]; then
+    node ./dist/prisma/seed.js || echo "⚠️ Aviso: falha ao executar seed ou seed já aplicado."
+  else
+    npx prisma db seed || echo "⚠️ Aviso: falha ao executar seed ou seed já aplicado."
+  fi
 fi
 
 echo "🚀 Inicializando aplicação API CSFA..."

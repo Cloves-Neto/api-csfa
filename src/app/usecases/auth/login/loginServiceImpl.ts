@@ -4,12 +4,11 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 
 export default class LoginServiceImpl implements LoginService {
-    private authRepository: AuthRepository;
     private readonly jwtSecret = process.env.JWT_SECRET || "csfa_super_secret_jwt_key_dev_2026_x89a0b";
 
-    public constructor() {
-        this.authRepository = new AuthRepository();
-    }
+    public constructor(
+        private authRepository: Pick<AuthRepository, "getUserByEmail"> = new AuthRepository()
+    ) {}
 
     public async login(email: string, password: string): Promise<{ token: string; user: any } | null> {
         // Busca o usuário

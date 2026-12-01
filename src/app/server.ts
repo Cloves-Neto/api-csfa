@@ -1,8 +1,10 @@
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
 import dotenv from "dotenv";
 import PrismaSinglentonConnection from "../infrastructure/database/prisma/prismaSinglentonConnecion";
 import { CronManager } from "./jobs/CronManager";
+import { authRateLimiter } from "./middlewares/rateLimitMiddleware";
 
 import AuthRouter from "../routers/AuthRouter";
 import UserRouter from "../routers/UserRouter";
@@ -21,12 +23,14 @@ dotenv.config();
 
 const app = express();
 
+app.set("trust proxy", 1);
+app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(cors());
 app.use(express.json({ limit: "25mb" }));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
 // Routers
-app.use("/auth", AuthRouter);
+app.use("/auth", authRateLimiter, AuthRouter);
 app.use("/users", UserRouter);
 app.use("/posts", PostsRouter);
 app.use("/banners", BannerRouter);

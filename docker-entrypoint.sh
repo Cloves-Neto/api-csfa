@@ -1,14 +1,17 @@
 #!/bin/sh
 set -e
 
-echo "🔄 Verificando banco de dados e sincronizando schema Prisma..."
+echo "🔄 Verificando banco de dados PostgreSQL e aplicando migrations Prisma..."
 
-if [ -d "./prisma/migrations" ] && [ "$(ls -A ./prisma/migrations 2>/dev/null)" ]; then
+if [ "$NODE_ENV" = "production" ]; then
   echo "📦 Executando migrations de produção (prisma migrate deploy)..."
   npx prisma migrate deploy
 else
-  echo "📦 Sincronizando schema com o banco (prisma db push)..."
-  npx prisma db push --accept-data-loss
+  if ! npx prisma migrate deploy; then
+    echo "⚠️ Banco local pré-existente detectado; marcando baseline 20261201000000_init e reaplicando..."
+    npx prisma migrate resolve --applied 20261201000000_init || true
+    npx prisma migrate deploy
+  fi
 fi
 
 if [ "$RUN_SEED" = "true" ]; then

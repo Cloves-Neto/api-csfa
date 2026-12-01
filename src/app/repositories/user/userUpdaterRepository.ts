@@ -7,10 +7,6 @@ export class UserUpdaterRepository {
 
     public async updateUser(id: string, data: Partial<IUserCreateData> & { permissions?: IUserPermission[] | undefined }): Promise<IUserProps | null> {
         try {
-            if (data.permissions) {
-                await this.prisma.userPermission.deleteMany({ where: { userId: id } });
-            }
-
             const updateData: any = {};
             if (data.firstName !== undefined) updateData.firstName = data.firstName;
             if (data.lastName !== undefined) updateData.lastName = data.lastName;
@@ -33,10 +29,16 @@ export class UserUpdaterRepository {
                 };
             }
 
-            const user = await this.prisma.user.update({
-                where: { id },
-                data: updateData,
-                include: { permissions: true },
+            const user = await this.prisma.$transaction(async (tx) => {
+                if (data.permissions) {
+                    await tx.userPermission.deleteMany({ where: { userId: id } });
+                }
+
+                return tx.user.update({
+                    where: { id },
+                    data: updateData,
+                    include: { permissions: true },
+                });
             });
 
             const { password: _, ...rest } = user;

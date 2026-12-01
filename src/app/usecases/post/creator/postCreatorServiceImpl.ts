@@ -5,13 +5,10 @@ import type PostCreatorService from "./postCreatorService";
 import type { ICreatePostDTO } from "./postCreatorService";
 
 export default class PostCreatorServiceImpl implements PostCreatorService {
-    private postGetterRepository: PostGetterRepository;
-    private postCreatorRepository: PostCreatorRepository;
-
-    public constructor() {
-        this.postGetterRepository = new PostGetterRepository();
-        this.postCreatorRepository = new PostCreatorRepository();
-    }
+    public constructor(
+        private postGetterRepository: Pick<PostGetterRepository, "postsGetBySlug"> = new PostGetterRepository(),
+        private postCreatorRepository: Pick<PostCreatorRepository, "createPost"> = new PostCreatorRepository()
+    ) {}
 
     private generateSlug(title: string): string {
         return title

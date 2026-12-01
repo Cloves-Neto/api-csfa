@@ -1,205 +1,105 @@
-import PrismaSinglentonConnection from "../../infrastructure/database/prisma/prismaSinglentonConnecion";
+import {
+  NotificationRepository,
+  type INotificationRepository,
+} from "../repositories/notification/notificationRepository";
 import { SseManager } from "./SseManager";
 
+export interface CreateNotificationInput {
+  title: string;
+  message: string;
+  type?: "INFO" | "WARNING" | "SUCCESS" | "DANGER" | undefined;
+  targetUserId?: string | null | undefined;
+  targetRoles?: string[] | undefined;
+  targetRole?: string | null | undefined;
+  isGlobal?: boolean | undefined;
+  senderId?: string | null | undefined;
+  actionUrl?: string | undefined;
+  attachmentUrl?: string | undefined;
+  attachmentType?: string | undefined;
+}
+
 export class NotificationService {
-    private static readonly prisma = PrismaSinglentonConnection.getConnection();
+  private static readonly repository: INotificationRepository = new NotificationRepository();
 
-    static async listForUser(userId: string) {
-        const user = await this.prisma.user.findUnique({
-            where: { id: userId },
-            select: { role: true },
-        });
-        const userRole = user?.role || "PROFESSOR";
+  static async listForUser(userId: string) {
+    const userRole = await this.repository.getUserRole(userId);
+    const result = await this.repository.listForUser(userId, userRole);
 
-        const notifications = await this.prisma.notification.findMany({
-            where: {
-                OR: [
-                    { targetUserId: userId },
-                    { targetRoles: { has: userRole } },
-                    { isGlobal: true },
-                ],
-            },
-            orderBy: { createdAt: "desc" },
-            take: 50,
-            include: {
-                sender: {
-                    select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true,
-                        email: true,
-                    },
-                },
-                reads: {
-                    where: { userId },
-                    select: { id: true }
-                }
-            },
-        });
+    return result.items.map((notif) => {
+      const isRead = notif.reads.length > 0;
+      const { reads, ...rest } = notif;
+      return {
+        ...rest,
+        isRead,
+      };
+    });
+  }
 
-        return notifications.map(notif => {
-            const isRead = notif.reads.length > 0;
-            const { reads, ...rest } = notif;
-            return {
-                ...rest,
-                isRead
-            };
-        });
+  static async markAsRead(notificationId: string, userId: string) {
+    return this.repository.upsertRead(notificationId, userId);
+  }
+
+  static async markAllAsRead(userId: string) {
+    const userRole = await this.repository.getUserRole(userId);
+    const unreadIds = await this.repository.listUnreadIds(userId, userRole);
+
+    if (unreadIds.length > 0) {
+      await this.repository.createManyReads(unreadIds, userId);
+    }
+    return { success: true };
+  }
+
+  static async create(
+    data: CreateNotificationInput,
+    repo: INotificationRepository = this.repository,
+    sseNotifier: (notification: any, targetUserIds?: string[]) => void = SseManager.notifyUsers.bind(SseManager)
+  ) {
+    const normalizedRoles: string[] = Array.isArray(data.targetRoles)
+      ? [...data.targetRoles]
+      : data.targetRole
+      ? [data.targetRole]
+      : [];
+
+    const normalizedSenderId =
+      data.senderId && String(data.senderId).trim().length > 0 ? data.senderId : null;
+
+    const notification = await repo.create({
+      title: data.title,
+      message: data.message,
+      type: data.type || "INFO",
+      targetUserId: data.targetUserId || null,
+      targetRoles: normalizedRoles,
+      isGlobal: data.isGlobal || false,
+      senderId: normalizedSenderId,
+      actionUrl: data.actionUrl ?? null,
+      attachmentUrl: data.attachmentUrl ?? null,
+      attachmentType: data.attachmentType ?? null,
+    });
+
+    let targetUserIds: string[] | undefined;
+
+    if (!notification.isGlobal) {
+      targetUserIds = [];
+      if (notification.targetUserId) {
+        targetUserIds.push(notification.targetUserId);
+      }
+      if (notification.targetRoles.length > 0) {
+        const roleUserIds = await repo.findUserIdsByRoles(notification.targetRoles);
+        roleUserIds.forEach((id) => targetUserIds!.push(id));
+      }
+      targetUserIds = Array.from(new Set(targetUserIds));
     }
 
-    static async markAsRead(notificationId: string, userId: string) {
-        return await this.prisma.notificationRead.upsert({
-            where: {
-                notificationId_userId: { notificationId, userId }
-            },
-            update: {},
-            create: {
-                notificationId,
-                userId
-            }
-        });
-    }
+    sseNotifier(notification, targetUserIds);
+    return notification;
+  }
 
-    static async markAllAsRead(userId: string) {
-        const user = await this.prisma.user.findUnique({
-            where: { id: userId },
-            select: { role: true },
-        });
-        const userRole = user?.role || "PROFESSOR";
+  static async listSent(senderId: string, isAdmin: boolean) {
+    const result = await this.repository.listSent(senderId, isAdmin);
+    return result.items;
+  }
 
-        const unreadNotifs = await this.prisma.notification.findMany({
-            where: {
-                OR: [
-                    { targetUserId: userId },
-                    { targetRoles: { has: userRole } },
-                    { isGlobal: true },
-                ],
-                NOT: {
-                    reads: {
-                        some: { userId }
-                    }
-                }
-            },
-            select: { id: true }
-        });
-
-        if (unreadNotifs.length > 0) {
-            await this.prisma.notificationRead.createMany({
-                data: unreadNotifs.map(n => ({
-                    notificationId: n.id,
-                    userId
-                })),
-                skipDuplicates: true,
-            });
-        }
-        return { success: true };
-    }
-
-    static async create(data: {
-        title: string;
-        message: string;
-        type?: "INFO" | "WARNING" | "SUCCESS" | "DANGER";
-        targetUserId?: string | null;
-        targetRoles?: string[];
-        targetRole?: string | null;
-        isGlobal?: boolean;
-        senderId?: string | null;
-        actionUrl?: string;
-        attachmentUrl?: string;
-        attachmentType?: string;
-    }) {
-        const normalizedRoles: string[] = Array.isArray(data.targetRoles)
-            ? [...data.targetRoles]
-            : data.targetRole
-            ? [data.targetRole]
-            : [];
-
-        const normalizedSenderId = data.senderId && String(data.senderId).trim().length > 0
-            ? data.senderId
-            : null;
-
-        const notification = await this.prisma.notification.create({
-            data: {
-                title: data.title,
-                message: data.message,
-                type: data.type || "INFO",
-                targetUserId: data.targetUserId || null,
-                targetRoles: normalizedRoles,
-                isGlobal: data.isGlobal || false,
-                senderId: normalizedSenderId,
-                actionUrl: data.actionUrl ?? null,
-                attachmentUrl: data.attachmentUrl ?? null,
-                attachmentType: data.attachmentType ?? null,
-            },
-            include: {
-                sender: {
-                    select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true,
-                        email: true,
-                    },
-                }
-            }
-        });
-
-        // Resolve target users for SSE
-        let targetUserIds: string[] | undefined;
-
-        if (!notification.isGlobal) {
-            targetUserIds = [];
-            if (notification.targetUserId) {
-                targetUserIds.push(notification.targetUserId);
-            }
-            if (notification.targetRoles.length > 0) {
-                // Find all users with these roles
-                const users = await this.prisma.user.findMany({
-                    where: { role: { in: notification.targetRoles as any[] } },
-                    select: { id: true }
-                });
-                users.forEach(u => targetUserIds!.push(u.id));
-            }
-            // deduplicate
-            targetUserIds = Array.from(new Set(targetUserIds));
-        }
-
-        // Emit SSE event
-        SseManager.notifyUsers(notification, targetUserIds);
-
-        return notification;
-    }
-
-    static async listSent(senderId: string, isAdmin: boolean) {
-        const where = isAdmin ? {} : { senderId };
-        return await this.prisma.notification.findMany({
-            where,
-            orderBy: { createdAt: "desc" },
-            take: 100,
-            include: {
-                targetUser: {
-                    select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true,
-                        email: true,
-                        role: true,
-                    },
-                },
-                sender: {
-                    select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true,
-                        email: true,
-                    },
-                },
-            },
-        });
-    }
-
-    static async delete(id: string) {
-        return await this.prisma.notification.delete({
-            where: { id }
-        });
-    }
+  static async delete(id: string) {
+    return this.repository.delete(id);
+  }
 }

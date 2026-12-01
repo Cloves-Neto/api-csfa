@@ -17,10 +17,6 @@ export class PostUpdaterRepository {
 
     public async updatePost(id: string, data: IUpdatePostData): Promise<IPostProps | null> {
         try {
-            if (data.tagIds) {
-                await this.prisma.postTag.deleteMany({ where: { postId: id } });
-            }
-
             const updateData: any = {};
             if (data.title !== undefined) updateData.title = data.title;
             if (data.content !== undefined) updateData.content = data.content;
@@ -45,23 +41,29 @@ export class PostUpdaterRepository {
                 };
             }
 
-            const post = await this.prisma.post.update({
-                where: { id },
-                data: updateData,
-                include: {
-                    tags: {
-                        include: { tag: true },
-                    },
-                    author: {
-                        select: {
-                            id: true,
-                            firstName: true,
-                            lastName: true,
-                            email: true,
-                            imageUrl: true,
+            const post = await this.prisma.$transaction(async (tx) => {
+                if (data.tagIds) {
+                    await tx.postTag.deleteMany({ where: { postId: id } });
+                }
+
+                return tx.post.update({
+                    where: { id },
+                    data: updateData,
+                    include: {
+                        tags: {
+                            include: { tag: true },
+                        },
+                        author: {
+                            select: {
+                                id: true,
+                                firstName: true,
+                                lastName: true,
+                                email: true,
+                                imageUrl: true,
+                            },
                         },
                     },
-                },
+                });
             });
 
             return post as unknown as IPostProps;

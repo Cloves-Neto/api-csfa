@@ -1,0 +1,286 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import bcrypt from "bcrypt";
+
+import LoginServiceImpl from "../src/app/usecases/auth/login/loginServiceImpl";
+import LoginController from "../src/app/usecases/auth/login/loginController";
+import { requireRoles, requirePermission } from "../src/app/middlewares/rbacMiddleware";
+import PostCreatorServiceImpl from "../src/app/usecases/post/creator/postCreatorServiceImpl";
+import { SubmissionUseCaseImpl } from "../src/app/usecases/submission/submissionUseCase";
+import { SubmissionController } from "../src/app/usecases/submission/submissionController";
+import { SseManager } from "../src/app/services/SseManager";
+import type { IAuditLogRepository } from "../src/app/repositories/log/auditLogRepository";
+import type { ISubmissionRepository } from "../src/app/repositories/submission/submissionRepository";
+
+function createMockRes() {
+  const res: any = {
+    statusCode: 200,
+    body: null as any,
+    status(code: number) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload: any) {
+      this.body = payload;
+      return this;
+    },
+  };
+  return res;
+}
+
+describe("Auth UseCase & Controller (DI + Zod)", () => {
+  it("deve autenticar usuário ativo e omitir senha da resposta", async () => {
+    const passwordHash = await bcrypt.hash("csfa@123", 4);
+    const service = new LoginServiceImpl({
+      getUserByEmail: async () =>
+        ({
+          id: "u1",
+          email: "admin@colsaofrancisco.com.br",
+          password: passwordHash,
+          firstName: "Admin",
+          lastName: "CSFA",
+          role: "ADMIN",
+          status: "ACTIVE",
+          emailVerifiedAt: new Date(),
+        }) as any,
+    });
+
+    const result = await service.login("admin@colsaofrancisco.com.br", "csfa@123");
+    assert.ok(result);
+    assert.ok(result.token.length > 10);
+    assert.equal(result.user.email, "admin@colsaofrancisco.com.br");
+    assert.equal("password" in result.user, false);
+  });
+
+  it("deve bloquear usuário com status BLOCKED", async () => {
+    const passwordHash = await bcrypt.hash("csfa@123", 4);
+    const service = new LoginServiceImpl({
+      getUserByEmail: async () =>
+        ({
+          id: "u2",
+          email: "prof@colsaofrancisco.com.br",
+          password: passwordHash,
+          role: "PROFESSOR",
+          status: "BLOCKED",
+          emailVerifiedAt: new Date(),
+        }) as any,
+    });
+
+    await assert.rejects(() => service.login("prof@colsaofrancisco.com.br", "csfa@123"), /inativa ou bloqueada/);
+  });
+
+  it("deve retornar HTTP 400 via Zod quando email ou senha estiverem ausentes", async () => {
+    const controller = new LoginController({ login: async () => null });
+    const req: any = { body: { email: "", password: "" } };
+    const res = createMockRes();
+
+    await controller.login(req, res);
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.message, /obrigatórios/);
+  });
+});
+
+describe("RBAC Middlewares", () => {
+  it("ADMIN deve passar em requireRoles independente da lista", () => {
+    const mw = requireRoles("TI");
+    const req: any = { user: { id: "u1", role: "ADMIN" } };
+    const res = createMockRes();
+    let called = false;
+
+    mw(req, res, () => {
+      called = true;
+    });
+    assert.equal(called, true);
+  });
+
+  it("PROFESSOR deve receber 403 FORBIDDEN_ROLE em rota restrita", () => {
+    const mw = requireRoles("ADMIN", "TI");
+    const req: any = { user: { id: "u2", role: "PROFESSOR" } };
+    const res = createMockRes();
+    let called = false;
+
+    mw(req, res, () => {
+      called = true;
+    });
+    assert.equal(called, false);
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.code, "FORBIDDEN_ROLE");
+  });
+
+  it("requirePermission deve bloquear nível view em operação full e liberar nível full", async () => {
+    const viewOnlyMw = requirePermission("posts", "full", async () => ({ level: "view" }));
+    const res1 = createMockRes();
+    let next1 = false;
+    await viewOnlyMw({ user: { id: "u3", role: "COORDENACAO" } } as any, res1, () => {
+      next1 = true;
+    });
+    assert.equal(next1, false);
+    assert.equal(res1.statusCode, 403);
+    assert.equal(res1.body.code, "INSUFFICIENT_LEVEL");
+
+    const fullMw = requirePermission("posts", "full", async () => ({ level: "full" }));
+    const res2 = createMockRes();
+    let next2 = false;
+    await fullMw({ user: { id: "u3", role: "COORDENACAO" } } as any, res2, () => {
+      next2 = true;
+    });
+    assert.equal(next2, true);
+  });
+});
+
+describe("Posts UseCase (DI)", () => {
+  it("deve normalizar slug e adicionar sufixo quando houver colisão", async () => {
+    let createdPayload: any = null;
+    const service = new PostCreatorServiceImpl(
+      {
+        postsGetBySlug: async (slug: string) => ({ id: "p0", slug } as any),
+      },
+      {
+        createPost: async (data) => {
+          createdPayload = data;
+          return { id: "p1", ...data } as any;
+        },
+      }
+    );
+
+    const created = await service.create({
+      title: "Feira de Ciências & Inovação",
+      content: "<p>Conteúdo</p>",
+      authorId: "u1",
+      published: true,
+    });
+
+    assert.ok(created);
+    assert.match(createdPayload.slug, /^feira-de-ciencias-inovacao-\d{4}$/);
+  });
+});
+
+describe("Submissions UseCase & Controller (DIP + Zod)", () => {
+  it("deve rejeitar submissão com e-mail inválido no controller via Zod (HTTP 400)", async () => {
+    const controller = new SubmissionController({
+      createGeneralContact: async () => ({}),
+      createCareers: async () => ({}),
+      createAdmissions: async () => ({}),
+      list: async () => ({ items: [], meta: { page: 1, limit: 50, total: 0, totalPages: 1 } }),
+      updateStatus: async () => null,
+      delete: async () => {},
+    });
+
+    const req: any = {
+      body: { name: "Maria", email: "invalido", phone: "11999999999" },
+    };
+    const res = createMockRes();
+
+    await controller.handleGeneralContact(req, res);
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.message, /inválido/i);
+  });
+
+  it("deve criar matrícula com extraData JSON e registrar auditoria ao atualizar status", async () => {
+    let savedCreate: any = null;
+    let savedStatusInput: any = null;
+    let savedAudit: any = null;
+
+    const repo: ISubmissionRepository = {
+      create: async (data) => {
+        savedCreate = data;
+        return { id: "sub-1", ...data };
+      },
+      list: async () => ({ items: [], meta: { page: 1, limit: 50, total: 0, totalPages: 1 } }),
+      findById: async (id) => (id === "sub-1" ? { id: "sub-1", status: "PENDING" } : null),
+      updateStatusWithHistory: async (input) => {
+        savedStatusInput = input;
+        return { id: input.id, name: "João", type: "ADMISSIONS", status: input.status };
+      },
+      delete: async () => {},
+    };
+
+    const auditRepo: IAuditLogRepository = {
+      create: async (params) => {
+        savedAudit = params;
+        return params;
+      },
+      list: async () => ({ items: [], total: 0, page: 1, limit: 20, totalPages: 0 }),
+    };
+
+    const useCase = new SubmissionUseCaseImpl(repo, auditRepo, async () => null);
+
+    await useCase.createAdmissions({
+      parentName: "Ana Paula",
+      phone: "11988887777",
+      email: "ana@exemplo.com",
+      studentName: "Pedro",
+      grade: "1º Ano",
+    });
+
+    assert.equal(savedCreate.type, "ADMISSIONS");
+    assert.deepEqual(savedCreate.extraData, {
+      studentName: "Pedro",
+      birthDate: null,
+      grade: "1º Ano",
+    });
+
+    const updated = await useCase.updateStatus({
+      id: "sub-1",
+      status: "CONTACTED",
+      notes: "Ligação realizada",
+      userId: "u-sec",
+      userFirstName: "Secretaria",
+      userEmail: "sec@colsaofrancisco.com.br",
+      userRole: "SECRETARIA",
+      ipAddress: "127.0.0.1",
+    });
+
+    assert.equal(updated.status, "CONTACTED");
+    assert.equal(savedStatusInput.handledByName, "Secretaria");
+    assert.equal(savedAudit.action, "UPDATE_CONTACT_SUBMISSION");
+  });
+});
+
+describe("SseManager Heartbeat & Resiliência", () => {
+  it("deve enviar comentário inicial, heartbeat ': ping\\n\\n', notificação e limpar socket fechado/com erro", () => {
+    const chunks: string[] = [];
+    let closeHandler: (() => void) | undefined;
+
+    const healthyRes: any = {
+      writableEnded: false,
+      destroyed: false,
+      on(event: string, cb: () => void) {
+        if (event === "close") closeHandler = cb;
+      },
+      write(chunk: string) {
+        chunks.push(chunk);
+        return true;
+      },
+    };
+
+    const brokenRes: any = {
+      writableEnded: false,
+      destroyed: false,
+      on() {},
+      write(chunk: string) {
+        if (chunk.includes("data:")) {
+          throw new Error("socket closed");
+        }
+        return true;
+      },
+    };
+
+    SseManager.addClient("u-sse-1", healthyRes);
+    SseManager.addClient("u-sse-2", brokenRes);
+    assert.equal(SseManager.getActiveConnectionsCount(), 2);
+
+    SseManager.sendHeartbeat();
+    SseManager.notifyUsers({ id: "n1", title: "Aviso" });
+
+    assert.equal(chunks[0], ": connected\n\n");
+    assert.equal(chunks[1], ": ping\n\n");
+    assert.match(chunks[2], /^data: \{"id":"n1","title":"Aviso"\}\n\n$/);
+
+    // brokenRes lançou erro em notifyUsers e deve ter sido removido automaticamente
+    assert.equal(SseManager.getActiveConnectionsCount(), 1);
+
+    closeHandler?.();
+    assert.equal(SseManager.getActiveConnectionsCount(), 0);
+  });
+});

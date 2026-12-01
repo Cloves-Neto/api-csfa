@@ -4,8 +4,8 @@ generator client {
 
 datasource db {
   provider  = "postgresql"
-  url       = env("SUPABASE_DATABASE_URL")
-  directUrl = env("SUPABASE_DIRECT_URL")
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum UserRole {
@@ -102,6 +102,8 @@ model Post {
 
   tags PostTag[]
 
+  @@index([status, publishedAt])
+  @@index([authorId])
   @@map("posts")
 }
 
@@ -124,6 +126,8 @@ model Notification {
 
   reads NotificationRead[]
 
+  @@index([isGlobal, createdAt])
+  @@index([targetUserId, createdAt])
   @@map("notifications")
 }
 
@@ -150,6 +154,8 @@ model AuditLog {
   ipAddress String?
   createdAt DateTime @default(now())
 
+  @@index([module, createdAt])
+  @@index([userId, createdAt])
   @@map("audit_logs")
 }
 
@@ -166,6 +172,7 @@ model SchoolMaterial {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  @@index([academicYear, segment, isActive])
   @@map("school_materials")
 }
 
@@ -220,6 +227,7 @@ model AgendaEvent {
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
+  @@index([date, status])
   @@map("agenda_events")
 }
 
@@ -268,7 +276,7 @@ model ContactSubmission {
   subject           String?
   message           String?
   attachmentUrl     String?
-  extraData         String?
+  extraData         Json?
   status            SubmissionStatus           @default(PENDING)
   notes             String?
   lastHandledById   String?
@@ -280,6 +288,7 @@ model ContactSubmission {
 
   history           ContactSubmissionHistory[]
 
+  @@index([type, status, createdAt])
   @@map("contact_submissions")
 }
 
@@ -295,6 +304,7 @@ model ContactSubmissionHistory {
   userRole     String?
   createdAt    DateTime          @default(now())
 
+  @@index([submissionId, createdAt])
   @@map("contact_submission_histories")
 }
 

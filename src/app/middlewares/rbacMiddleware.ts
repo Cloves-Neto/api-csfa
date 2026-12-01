@@ -36,7 +36,23 @@ export const requireRoles = (...allowedRoles: UserRole[]) => {
 /**
  * Middleware para exigir nível de permissão modular
  */
-export const requirePermission = (moduleKey: string, minLevel: "view" | "full" = "view") => {
+export const requirePermission = (
+    moduleKey: string,
+    minLevel: "view" | "full" = "view",
+    findPermission?: (userId: string, moduleKey: string) => Promise<{ level: string } | null>
+) => {
+    const lookupPermission =
+        findPermission ??
+        ((userId: string, key: string) =>
+            prisma.userPermission.findUnique({
+                where: {
+                    userId_moduleKey: {
+                        userId,
+                        moduleKey: key,
+                    },
+                },
+            }));
+
     return async (req: CustomRequest, res: Response, next: NextFunction) => {
         if (!req.user) {
             return res.status(401).json({ message: "Usuário não autenticado." });
@@ -48,14 +64,7 @@ export const requirePermission = (moduleKey: string, minLevel: "view" | "full" =
         }
 
         try {
-            const permission = await prisma.userPermission.findUnique({
-                where: {
-                    userId_moduleKey: {
-                        userId: req.user.id,
-                        moduleKey,
-                    },
-                },
-            });
+            const permission = await lookupPermission(req.user.id, moduleKey);
 
             if (!permission || permission.level === "none") {
                 return res.status(403).json({

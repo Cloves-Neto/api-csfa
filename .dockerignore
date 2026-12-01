@@ -2,6 +2,7 @@
 node_modules/
 dist/
 docs/
+tests/
 
 # Ignorar arquivos de ambiente locais
 .env

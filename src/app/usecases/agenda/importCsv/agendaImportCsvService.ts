@@ -25,29 +25,7 @@ export class AgendaImportCsvService {
       throw new Error("Arquivo CSV não fornecido.");
     }
 
-    // 1. Upload assíncrono de backup no Supabase Storage (Bucket: csfa-calendar)
-    let supabaseBackupUrl: string | undefined;
-    try {
-      const randomHash = crypto.randomBytes(4).toString("hex");
-      const filename = `import-${Date.now()}-${randomHash}.csv`;
-      const { data, error } = await supabase.storage
-        .from(this.calendarBucket)
-        .upload(`uploads/${filename}`, file.buffer, {
-          contentType: "text/csv",
-          upsert: true,
-        });
-
-      if (!error && data) {
-        const { data: publicData } = supabase.storage
-          .from(this.calendarBucket)
-          .getPublicUrl(data.path);
-        supabaseBackupUrl = publicData?.publicUrl;
-      }
-    } catch (e) {
-      console.warn("Aviso: Falha ao salvar backup no bucket csfa-calendar (continuando importação no banco):", e);
-    }
-
-    // 2. Stream Parse do CSV
+    // 1. Stream Parse do CSV (antes de enviar backup ao storage)
     const rows: any[] = [];
     const errors: string[] = [];
 
@@ -70,7 +48,7 @@ export class AgendaImportCsvService {
       throw new Error("O arquivo CSV está vazio ou os cabeçalhos estão incorretos.");
     }
 
-    // 3. Normalização e Validação dos Registros
+    // 2. Normalização e Validação dos Registros
     const eventsToCreate: Array<{
       title: string;
       date: Date;
@@ -166,11 +144,45 @@ export class AgendaImportCsvService {
       throw new Error(`Nenhum evento válido encontrado no CSV. Erros: ${errors.join(" | ")}`);
     }
 
-    // 4. Inserção em Lote no PostgreSQL (Prisma createMany)
-    const result = await this.prisma.agendaEvent.createMany({
-      data: eventsToCreate,
-      skipDuplicates: false,
-    });
+    // 3. Upload assíncrono de backup no Supabase Storage (Bucket: csfa-calendar) apenas após validar linhas
+    let supabaseBackupUrl: string | undefined;
+    let uploadedPath: string | undefined;
+    try {
+      const randomHash = crypto.randomBytes(4).toString("hex");
+      const filename = `import-${Date.now()}-${randomHash}.csv`;
+      const { data, error } = await supabase.storage
+        .from(this.calendarBucket)
+        .upload(`uploads/${filename}`, file.buffer, {
+          contentType: "text/csv",
+          upsert: true,
+        });
+
+      if (!error && data) {
+        uploadedPath = data.path;
+        const { data: publicData } = supabase.storage
+          .from(this.calendarBucket)
+          .getPublicUrl(data.path);
+        supabaseBackupUrl = publicData?.publicUrl;
+      }
+    } catch (e) {
+      console.warn("Aviso: Falha ao salvar backup no bucket csfa-calendar (continuando importação no banco):", e);
+    }
+
+    // 4. Inserção transacional em lote no PostgreSQL com compensação de storage em caso de falha
+    let result: { count: number };
+    try {
+      result = await this.prisma.$transaction(async (tx) =>
+        tx.agendaEvent.createMany({
+          data: eventsToCreate,
+          skipDuplicates: false,
+        })
+      );
+    } catch (dbError) {
+      if (uploadedPath) {
+        await supabase.storage.from(this.calendarBucket).remove([uploadedPath]).catch(() => null);
+      }
+      throw dbError;
+    }
 
     return {
       totalProcessed: rows.length,

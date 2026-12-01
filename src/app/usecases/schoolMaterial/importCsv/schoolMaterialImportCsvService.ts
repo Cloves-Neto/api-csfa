@@ -78,13 +78,15 @@ export class SchoolMaterialImportCsvService {
       }
     }
 
-    // Inserção em Lote (Batch Insert Prisma)
+    // Inserção transacional em Lote (Batch Insert Prisma)
     if (materialsToCreate.length > 0) {
       try {
-        const createResult = await this.prisma.schoolMaterial.createMany({
-          data: materialsToCreate,
-          skipDuplicates: false, // Caso tenha duplicação, ele insere mesmo assim para listas variadas
-        });
+        const createResult = await this.prisma.$transaction(async (tx) =>
+          tx.schoolMaterial.createMany({
+            data: materialsToCreate,
+            skipDuplicates: false, // Caso tenha duplicação, ele insere mesmo assim para listas variadas
+          })
+        );
         totalImported = createResult.count;
       } catch (err: any) {
         throw new Error(`Falha crítica na inserção no banco: ${err.message}`);

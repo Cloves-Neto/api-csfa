@@ -9,7 +9,9 @@
     "start": "node dist/src/app/server.js",
     "test": "tsx --test tests/usecases.test.ts",
     "prisma:generate": "prisma generate",
-    "seed:prod": "node dist/prisma/seed.js"
+    "seed:prod": "node dist/prisma/seed.js",
+    "seed:admin": "tsx prisma/seed-admin.ts",
+    "seed:admin:prod": "node dist/prisma/seed-admin.js"
   },
   "repository": {
     "type": "git",

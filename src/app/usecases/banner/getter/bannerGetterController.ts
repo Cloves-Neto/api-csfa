@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type BannerGetterService from "./bannerGetterService";
 import BannerGetterServiceImpl from "./bannerGetterServiceImpl";
+import type { IBannerFilterProps } from "../../../models/iBannerProps";
 
 export default class BannerGetterController {
     private service: BannerGetterService;
@@ -11,10 +12,11 @@ export default class BannerGetterController {
 
     public async getAll(req: any, res: Response) {
         try {
-            const filters: any = {};
-            // Segurança E2E: Se não for CMS, forçar isActive = true
-            if (!req.user || (req.user.role !== "ADMIN" && req.user.role !== "COORDENACAO" && req.user.role !== "TI")) {
+            const filters: IBannerFilterProps = {};
+            // Segurança E2E: Se não for usuário autenticado no CMS, exibir apenas ativos já publicados
+            if (!req.user) {
                 filters.isActive = true;
+                filters.onlyPublished = true;
             }
             const banners = await this.service.getAll(filters);
             return res.status(200).json({ data: banners });

@@ -8,6 +8,7 @@ export interface IUpdatePostData {
     excerpt?: string | null | undefined;
     coverImageId?: string | null | undefined;
     isEvent?: boolean | undefined;
+    albumId?: string | null | undefined;
     published?: boolean | undefined;
     tagIds?: string[] | undefined;
 }
@@ -24,6 +25,7 @@ export class PostUpdaterRepository {
             if (data.excerpt !== undefined) updateData.excerpt = data.excerpt;
             if (data.coverImageId !== undefined) updateData.coverImageId = data.coverImageId;
             if (data.isEvent !== undefined) updateData.isEvent = data.isEvent;
+            if (data.albumId !== undefined) updateData.albumId = data.albumId || null;
 
             if (data.published !== undefined) {
                 updateData.published = data.published;
@@ -52,6 +54,11 @@ export class PostUpdaterRepository {
                     include: {
                         tags: {
                             include: { tag: true },
+                        },
+                        album: {
+                            include: {
+                                photos: { orderBy: [{ order: "asc" }, { createdAt: "asc" }] },
+                            },
                         },
                         author: {
                             select: {

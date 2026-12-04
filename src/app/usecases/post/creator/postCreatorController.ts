@@ -12,7 +12,7 @@ export default class PostCreatorController {
 
     public async create(req: CustomRequest, res: Response) {
         try {
-            const { title, content, slug, excerpt, coverImageId, isEvent, published, tagIds } = req.body;
+            const { title, content, slug, excerpt, coverImageId, isEvent, albumId, published, tagIds } = req.body;
 
             if (!title || !content) {
                 return res.status(400).json({ message: "Título e conteúdo são obrigatórios." });
@@ -33,6 +33,7 @@ export default class PostCreatorController {
                 excerpt: excerpt ?? null,
                 coverImageId: coverImageId ?? null,
                 isEvent: Boolean(isEvent),
+                albumId: albumId ?? null,
                 authorId,
                 published: finalPublished,
                 tagIds,

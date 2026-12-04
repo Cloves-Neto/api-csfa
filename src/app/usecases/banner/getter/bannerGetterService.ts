@@ -1,6 +1,6 @@
-import type { IBannerProps } from "../../../models/iBannerProps";
+import type { IBannerFilterProps, IBannerProps } from "../../../models/iBannerProps";
 
 export default interface BannerGetterService {
-    getAll(filters?: { isActive?: boolean }): Promise<IBannerProps[]>;
+    getAll(filters?: IBannerFilterProps): Promise<IBannerProps[]>;
     getById(id: string): Promise<IBannerProps | null>;
 }

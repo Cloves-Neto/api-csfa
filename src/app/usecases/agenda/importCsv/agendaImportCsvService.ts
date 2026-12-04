@@ -1,20 +1,21 @@
 import { Readable } from "stream";
+import fs from "fs/promises";
+import path from "path";
 import csv from "csv-parser";
-import { supabase } from "../../../../infrastructure/supabase/supabaseClient";
 import PrismaSinglentonConnection from "../../../../infrastructure/database/prisma/prismaSinglentonConnecion";
+import { resolveUploadRootDir } from "../../upload/UploadService";
 import crypto from "crypto";
 
 export interface ImportCsvResult {
   totalProcessed: number;
   totalImported: number;
   totalSkipped: number;
-  supabaseBackupUrl?: string | undefined;
+  backupUrl?: string | undefined;
   errors?: string[] | undefined;
 }
 
 export class AgendaImportCsvService {
   private prisma = PrismaSinglentonConnection.getConnection();
-  private calendarBucket = "csfa-calendar";
 
   /**
    * Faz o parse de CSV em stream de alta performance (suporta até 150MB sem estourar RAM),
@@ -144,31 +145,27 @@ export class AgendaImportCsvService {
       throw new Error(`Nenhum evento válido encontrado no CSV. Erros: ${errors.join(" | ")}`);
     }
 
-    // 3. Upload assíncrono de backup no Supabase Storage (Bucket: csfa-calendar) apenas após validar linhas
-    let supabaseBackupUrl: string | undefined;
-    let uploadedPath: string | undefined;
+    // 3. Backup local em disco (volume uploads/calendar-backups) apenas após validar linhas
+    let backupUrl: string | undefined;
+    let savedFullPath: string | undefined;
     try {
       const randomHash = crypto.randomBytes(4).toString("hex");
       const filename = `import-${Date.now()}-${randomHash}.csv`;
-      const { data, error } = await supabase.storage
-        .from(this.calendarBucket)
-        .upload(`uploads/${filename}`, file.buffer, {
-          contentType: "text/csv",
-          upsert: true,
-        });
-
-      if (!error && data) {
-        uploadedPath = data.path;
-        const { data: publicData } = supabase.storage
-          .from(this.calendarBucket)
-          .getPublicUrl(data.path);
-        supabaseBackupUrl = publicData?.publicUrl;
-      }
+      const backupDir = path.join(resolveUploadRootDir(), "calendar-backups");
+      await fs.mkdir(backupDir, { recursive: true });
+      savedFullPath = path.join(backupDir, filename);
+      await fs.writeFile(savedFullPath, file.buffer);
+      const baseUrl = (
+        process.env.API_PUBLIC_URL ||
+        process.env.BETTER_AUTH_URL ||
+        `http://localhost:${process.env.PORT || 8080}`
+      ).replace(/\/+$/, "");
+      backupUrl = `${baseUrl}/uploads/calendar-backups/${filename}`;
     } catch (e) {
-      console.warn("Aviso: Falha ao salvar backup no bucket csfa-calendar (continuando importação no banco):", e);
+      console.warn("Aviso: Falha ao salvar backup local do CSV (continuando importação no banco):", e);
     }
 
-    // 4. Inserção transacional em lote no PostgreSQL com compensação de storage em caso de falha
+    // 4. Inserção transacional em lote no PostgreSQL com compensação de arquivo em caso de falha
     let result: { count: number };
     try {
       result = await this.prisma.$transaction(async (tx) =>
@@ -178,8 +175,8 @@ export class AgendaImportCsvService {
         })
       );
     } catch (dbError) {
-      if (uploadedPath) {
-        await supabase.storage.from(this.calendarBucket).remove([uploadedPath]).catch(() => null);
+      if (savedFullPath) {
+        await fs.unlink(savedFullPath).catch(() => null);
       }
       throw dbError;
     }
@@ -188,7 +185,7 @@ export class AgendaImportCsvService {
       totalProcessed: rows.length,
       totalImported: result.count,
       totalSkipped: rows.length - result.count,
-      supabaseBackupUrl,
+      backupUrl,
       errors: errors.length > 0 ? errors.slice(0, 15) : undefined,
     };
   }

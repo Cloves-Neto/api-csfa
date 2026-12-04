@@ -35,7 +35,7 @@ export default class PostUpdaterController {
         });
       }
 
-      const { title, content, slug, excerpt, coverImageId, isEvent, published, tagIds } = req.body;
+      const { title, content, slug, excerpt, coverImageId, isEvent, albumId, published, tagIds } = req.body;
       const isProfessor = actor?.role === "PROFESSOR";
       const finalPublished = isProfessor ? false : published;
 
@@ -46,6 +46,7 @@ export default class PostUpdaterController {
         excerpt,
         coverImageId,
         isEvent,
+        albumId,
         published: finalPublished,
         tagIds,
       });

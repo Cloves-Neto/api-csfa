@@ -4,7 +4,7 @@ import bcrypt from "bcrypt";
 
 import LoginServiceImpl from "../src/app/usecases/auth/login/loginServiceImpl";
 import LoginController from "../src/app/usecases/auth/login/loginController";
-import { requireRoles, requirePermission } from "../src/app/middlewares/rbacMiddleware";
+import { requireRoles, requirePermission, requireScope } from "../src/app/middlewares/rbacMiddleware";
 import { createAuthMiddleware } from "../src/app/middlewares/authMiddleware";
 import { auth, resolveTrustedOrigins } from "../src/infrastructure/auth/betterAuth";
 import { isWithinAccessSchedule } from "../src/app/validators/accessScheduleHelper";
@@ -153,6 +153,34 @@ describe("RBAC Middlewares, Escopos, Horário e Governança", () => {
       next2 = true;
     });
     assert.equal(next2, true);
+  });
+
+  it("requireScope deve permitir PROFESSOR em módulo extra quando houver concessão explícita em user_permissions", async () => {
+    const [mw] = requireScope("submissions", "full", ["ADMIN", "SECRETARIA"], async () => ({ level: "full" }));
+    const req: any = { user: { id: "u-prof-extra", role: "PROFESSOR", status: "ACTIVE", accessSchedule: "FULL" } };
+    const res = createMockRes();
+    let nextCalled = false;
+
+    await mw(req, res, () => {
+      nextCalled = true;
+    });
+
+    assert.equal(nextCalled, true);
+  });
+
+  it("requireScope deve bloquear PROFESSOR com 403 FORBIDDEN_ROLE sem concessão explícita", async () => {
+    const [mw] = requireScope("submissions", "view", ["ADMIN", "SECRETARIA"], async () => null);
+    const req: any = { user: { id: "u-prof", role: "PROFESSOR", status: "ACTIVE", accessSchedule: "FULL" } };
+    const res = createMockRes();
+    let nextCalled = false;
+
+    await mw(req, res, () => {
+      nextCalled = true;
+    });
+
+    assert.equal(nextCalled, false);
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.code, "FORBIDDEN_ROLE");
   });
 
   it("isWithinAccessSchedule deve validar horário comercial (BRT) e dias úteis", () => {

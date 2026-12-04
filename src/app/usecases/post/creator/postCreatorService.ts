@@ -7,6 +7,7 @@ export interface ICreatePostDTO {
     excerpt?: string | null;
     coverImageId?: string | null;
     isEvent?: boolean;
+    albumId?: string | null;
     authorId: string;
     published?: boolean;
     tagIds?: string[];

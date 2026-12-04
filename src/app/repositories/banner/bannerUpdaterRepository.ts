@@ -1,5 +1,5 @@
 import PrismaSinglentonConnection from "../../../infrastructure/database/prisma/prismaSinglentonConnecion";
-import type { IBannerProps, IBannerCreateData } from "../../models/iBannerProps";
+import { parseBannerDate, type IBannerProps, type IBannerCreateData } from "../../models/iBannerProps";
 
 export class BannerUpdaterRepository {
     private readonly prisma = PrismaSinglentonConnection.getConnection();
@@ -10,7 +10,7 @@ export class BannerUpdaterRepository {
             if (data.title !== undefined) updateData.title = data.title;
             if (data.imageUrl !== undefined) updateData.imageUrl = data.imageUrl;
             if (data.targetUrl !== undefined) updateData.targetUrl = data.targetUrl;
-            if (data.publishDate !== undefined) updateData.publishDate = data.publishDate ? new Date(data.publishDate) : null;
+            if (data.publishDate !== undefined) updateData.publishDate = parseBannerDate(data.publishDate);
             if (data.order !== undefined) updateData.order = data.order;
             if (data.isActive !== undefined) updateData.isActive = data.isActive;
 

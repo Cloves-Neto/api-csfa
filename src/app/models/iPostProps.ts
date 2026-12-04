@@ -1,3 +1,5 @@
+import type { IGalleryAlbumProps } from "./iGalleryProps";
+
 export interface IPostTagItem {
     tagId?: string;
     tag: {
@@ -16,6 +18,8 @@ export interface IPostProps {
     excerpt?: string | null;
     coverImageId?: string | null;
     isEvent?: boolean | null;
+    albumId?: string | null;
+    album?: IGalleryAlbumProps | null;
     authorId: string;
     author?: {
         id: string;

@@ -70,6 +70,11 @@ export class PostGetterRepository {
                         tags: {
                             include: { tag: true },
                         },
+                        album: {
+                            include: {
+                                photos: { orderBy: [{ order: "asc" }, { createdAt: "asc" }] },
+                            },
+                        },
                         author: {
                             select: {
                                 id: true,
@@ -109,6 +114,11 @@ export class PostGetterRepository {
                     tags: {
                         include: { tag: true },
                     },
+                    album: {
+                        include: {
+                            photos: { orderBy: [{ order: "asc" }, { createdAt: "asc" }] },
+                        },
+                    },
                     author: {
                         select: {
                             id: true,
@@ -134,6 +144,11 @@ export class PostGetterRepository {
                 include: {
                     tags: {
                         include: { tag: true },
+                    },
+                    album: {
+                        include: {
+                            photos: { orderBy: [{ order: "asc" }, { createdAt: "asc" }] },
+                        },
                     },
                     author: {
                         select: {

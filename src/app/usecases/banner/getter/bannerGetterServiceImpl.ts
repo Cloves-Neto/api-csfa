@@ -1,5 +1,5 @@
 import { BannerGetterRepository } from "../../../repositories/banner/bannerGetterRepository";
-import type { IBannerProps } from "../../../models/iBannerProps";
+import type { IBannerFilterProps, IBannerProps } from "../../../models/iBannerProps";
 import type BannerGetterService from "./bannerGetterService";
 
 export default class BannerGetterServiceImpl implements BannerGetterService {
@@ -9,7 +9,7 @@ export default class BannerGetterServiceImpl implements BannerGetterService {
         this.bannerGetterRepository = new BannerGetterRepository();
     }
 
-    public async getAll(filters?: { isActive?: boolean }): Promise<IBannerProps[]> {
+    public async getAll(filters?: IBannerFilterProps): Promise<IBannerProps[]> {
         return await this.bannerGetterRepository.bannersGetAll(filters);
     }
 

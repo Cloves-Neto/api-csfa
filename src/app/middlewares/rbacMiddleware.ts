@@ -63,7 +63,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, Record<ModuleKey, Permis
     agenda: "editor",
     posts: "none",
     banners: "none",
-    tags: "view",
+    tags: "none",
     users: "view",
     materials: "full",
     submissions: "full",
@@ -71,12 +71,12 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, Record<ModuleKey, Permis
     logs: "none",
   },
   PROFESSOR: {
-    agenda: "view",
+    agenda: "none",
     posts: "editor",
     banners: "none",
-    tags: "view",
+    tags: "none",
     users: "none",
-    materials: "view",
+    materials: "none",
     submissions: "none",
     notifications: "view",
     logs: "none",
@@ -198,11 +198,80 @@ export const requirePermission = (
 };
 
 /**
- * Middleware composto: exige Role explícito + Permissão granular no módulo.
+ * Middleware composto: prioriza concessão/revogação explícita em `user_permissions`
+ * e usa `allowedRoles` + defaults do cargo como fallback quando não houver override.
  */
 export const requireScope = (
   moduleKey: ModuleKey,
   minLevel: Exclude<PermissionLevel, "none">,
   allowedRoles: UserRole[],
   findPermission?: (userId: string, moduleKey: string) => Promise<{ level: string } | null>
-) => [requireRoles(...allowedRoles), requirePermission(moduleKey, minLevel, findPermission)];
+) => {
+  const lookupPermission =
+    findPermission ??
+    ((userId: string, key: string) =>
+      prisma.userPermission.findUnique({
+        where: {
+          userId_moduleKey: {
+            userId,
+            moduleKey: key,
+          },
+        },
+      }));
+
+  return [
+    async (req: CustomRequest, res: Response, next: NextFunction) => {
+      const userRole = validateAccountAndSchedule(req, res);
+      if (!userRole) return;
+
+      try {
+        const record = await lookupPermission(req.user.id, moduleKey);
+        const explicit = record?.level?.toLowerCase();
+
+        if (explicit && explicit in LEVEL_WEIGHT) {
+          if (explicit === "none") {
+            return res.status(403).json({
+              message: `Acesso negado: sem permissão para o módulo ${moduleKey}.`,
+              code: "FORBIDDEN_MODULE",
+            });
+          }
+
+          if (LEVEL_WEIGHT[explicit as PermissionLevel] < LEVEL_WEIGHT[minLevel]) {
+            return res.status(403).json({
+              message: `Acesso negado: permissão insuficiente para modificação no módulo ${moduleKey}.`,
+              code: "INSUFFICIENT_LEVEL",
+            });
+          }
+
+          return next();
+        }
+
+        if (!allowedRoles.includes(userRole)) {
+          return res.status(403).json({
+            message: "Acesso negado: perfil sem permissão para executar esta operação.",
+            code: "FORBIDDEN_ROLE",
+          });
+        }
+
+        const effectiveLevel = resolveEffectivePermission(userRole, moduleKey, undefined);
+        if (effectiveLevel === "none") {
+          return res.status(403).json({
+            message: `Acesso negado: sem permissão para o módulo ${moduleKey}.`,
+            code: "FORBIDDEN_MODULE",
+          });
+        }
+
+        if (LEVEL_WEIGHT[effectiveLevel] < LEVEL_WEIGHT[minLevel]) {
+          return res.status(403).json({
+            message: `Acesso negado: permissão insuficiente para modificação no módulo ${moduleKey}.`,
+            code: "INSUFFICIENT_LEVEL",
+          });
+        }
+
+        return next();
+      } catch {
+        return res.status(500).json({ message: "Erro ao validar permissões do usuário." });
+      }
+    },
+  ];
+};

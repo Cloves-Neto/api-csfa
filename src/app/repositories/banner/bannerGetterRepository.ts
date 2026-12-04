@@ -1,14 +1,20 @@
 import PrismaSinglentonConnection from "../../../infrastructure/database/prisma/prismaSinglentonConnecion";
-import type { IBannerProps } from "../../models/iBannerProps";
+import type { IBannerFilterProps, IBannerProps } from "../../models/iBannerProps";
 
 export class BannerGetterRepository {
     private readonly prisma = PrismaSinglentonConnection.getConnection();
 
-    public async bannersGetAll(filters?: { isActive?: boolean }): Promise<IBannerProps[]> {
+    public async bannersGetAll(filters?: IBannerFilterProps): Promise<IBannerProps[]> {
         try {
             const where: any = {};
             if (filters?.isActive !== undefined) {
                 where.isActive = filters.isActive;
+            }
+            if (filters?.onlyPublished) {
+                where.OR = [
+                    { publishDate: null },
+                    { publishDate: { lte: new Date() } },
+                ];
             }
 
             const banners = await this.prisma.banner.findMany({

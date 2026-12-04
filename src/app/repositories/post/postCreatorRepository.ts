@@ -8,6 +8,7 @@ export interface IPostCreateData {
     excerpt?: string | null | undefined;
     coverImageId?: string | null | undefined;
     isEvent?: boolean | undefined;
+    albumId?: string | null | undefined;
     authorId: string;
     published?: boolean | undefined;
     publishedAt?: Date | null | undefined;
@@ -27,6 +28,7 @@ export class PostCreatorRepository {
                 excerpt: data.excerpt ?? null,
                 coverImageId: data.coverImageId ?? null,
                 isEvent: data.isEvent ?? false,
+                albumId: data.albumId || null,
                 authorId: data.authorId,
                 published: isPublished,
                 status: isPublished ? "PUBLISHED" : "DRAFT",
@@ -44,6 +46,11 @@ export class PostCreatorRepository {
                 include: {
                     tags: {
                         include: { tag: true },
+                    },
+                    album: {
+                        include: {
+                            photos: { orderBy: [{ order: "asc" }, { createdAt: "asc" }] },
+                        },
                     },
                     author: {
                         select: {

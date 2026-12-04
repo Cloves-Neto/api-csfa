@@ -38,6 +38,7 @@ export default class PostCreatorServiceImpl implements PostCreatorService {
             excerpt: sanitizedExcerpt,
             coverImageId: data.coverImageId ?? null,
             isEvent: data.isEvent ?? false,
+            albumId: data.albumId ?? null,
             authorId: data.authorId,
             published: data.published ?? false,
             publishedAt: data.published ? new Date() : null,

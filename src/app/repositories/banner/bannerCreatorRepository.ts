@@ -1,5 +1,5 @@
 import PrismaSinglentonConnection from "../../../infrastructure/database/prisma/prismaSinglentonConnecion";
-import type { IBannerProps, IBannerCreateData } from "../../models/iBannerProps";
+import { parseBannerDate, type IBannerProps, type IBannerCreateData } from "../../models/iBannerProps";
 
 export class BannerCreatorRepository {
     private readonly prisma = PrismaSinglentonConnection.getConnection();
@@ -11,7 +11,7 @@ export class BannerCreatorRepository {
                     title: data.title,
                     imageUrl: data.imageUrl,
                     targetUrl: data.targetUrl ?? null,
-                    publishDate: data.publishDate ? new Date(data.publishDate) : null,
+                    publishDate: parseBannerDate(data.publishDate),
                     order: data.order ?? 0,
                     isActive: data.isActive ?? true,
                 },

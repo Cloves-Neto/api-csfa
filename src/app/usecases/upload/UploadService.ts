@@ -1,7 +1,7 @@
-import { supabase } from "../../../infrastructure/supabase/supabaseClient";
-import { validateFileSignature } from "../../validators/magicBytesValidator";
+import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
+import { validateFileSignature } from "../../validators/magicBytesValidator";
 
 export interface UploadFileOptions {
   file: Express.Multer.File;
@@ -23,11 +23,48 @@ export class FileSignatureError extends Error {
   }
 }
 
+export function resolveUploadRootDir(): string {
+  const configured = process.env.UPLOAD_DIR?.trim();
+  return configured ? path.resolve(configured) : path.resolve(process.cwd(), "uploads");
+}
+
+function resolvePublicBaseUrl(): string {
+  const raw =
+    process.env.API_PUBLIC_URL ||
+    process.env.BETTER_AUTH_URL ||
+    `http://localhost:${process.env.PORT || 8080}`;
+  return raw.replace(/\/+$/, "");
+}
+
+export function sanitizeFolderPath(folder?: string): string {
+  if (!folder) return "geral";
+
+  const segments = folder
+    .replace(/\\/g, "/")
+    .split("/")
+    .map((segment) =>
+      segment
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9_-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+    )
+    .filter((segment) => Boolean(segment) && segment !== "." && segment !== "..");
+
+  return segments.length > 0 ? segments.join("/") : "geral";
+}
+
 export class UploadService {
-  private defaultBucket = process.env.SUPABASE_BUCKET_NAME || "csfa-media";
+  private readonly uploadRootDir: string;
+
+  constructor(uploadRootDir: string = resolveUploadRootDir()) {
+    this.uploadRootDir = uploadRootDir;
+  }
 
   /**
-   * Valida a assinatura binária (magic bytes) e envia o arquivo para o Supabase Storage.
+   * Valida a assinatura binária (magic bytes) e grava o arquivo no volume local em disco.
    */
   async uploadFile(options: UploadFileOptions): Promise<UploadResult> {
     const { file, folder = "geral" } = options;
@@ -41,42 +78,33 @@ export class UploadService {
       throw new FileSignatureError(signatureCheck.reason || "Assinatura binária inválida.");
     }
 
-    // Sanitiza o nome original e gera um hash único para evitar colisão
     const ext = path.extname(file.originalname).toLowerCase();
     const originalBaseName = path
       .basename(file.originalname, ext)
       .toLowerCase()
       .replace(/[^a-z0-9]/g, "-")
-      .slice(0, 40);
+      .slice(0, 40) || "arquivo";
 
     const randomHash = crypto.randomBytes(6).toString("hex");
     const filename = `${originalBaseName}-${Date.now()}-${randomHash}${ext}`;
 
-    // Sanitiza o nome da pasta de destino
-    const sanitizedFolder = folder.replace(/[^a-zA-Z0-9_-]/g, "").toLowerCase();
-    const filePath = `${sanitizedFolder}/${filename}`;
+    const sanitizedFolder = sanitizeFolderPath(folder);
+    const relativePath = `${sanitizedFolder}/${filename}`;
+    const targetDir = path.resolve(this.uploadRootDir, sanitizedFolder);
+    const fullPath = path.resolve(this.uploadRootDir, relativePath);
 
-    // Upload do Buffer direto no Supabase Storage
-    const { data, error } = await supabase.storage
-      .from(this.defaultBucket)
-      .upload(filePath, file.buffer, {
-        contentType: file.mimetype,
-        upsert: false,
-      });
-
-    if (error) {
-      console.error("Erro no Supabase Storage Upload:", error);
-      throw new Error(`Falha ao salvar arquivo no Supabase: ${error.message}`);
+    if (!targetDir.startsWith(this.uploadRootDir) || !fullPath.startsWith(this.uploadRootDir)) {
+      throw new Error("Caminho de destino inválido.");
     }
 
-    // Recupera a URL pública do arquivo
-    const { data: publicData } = supabase.storage
-      .from(this.defaultBucket)
-      .getPublicUrl(data.path);
+    await fs.mkdir(targetDir, { recursive: true });
+    await fs.writeFile(fullPath, file.buffer);
+
+    const publicUrl = `${resolvePublicBaseUrl()}/uploads/${relativePath}`;
 
     return {
-      url: publicData.publicUrl,
-      path: data.path,
+      url: publicUrl,
+      path: relativePath,
       filename,
       mimetype: file.mimetype,
       size: file.size,
@@ -84,11 +112,11 @@ export class UploadService {
   }
 
   /**
-   * Extrai o path relativo dentro do bucket a partir de uma URL pública do Supabase Storage.
+   * Extrai o path relativo dentro da pasta de uploads a partir da URL pública.
    */
   extractStoragePathFromUrl(fileUrl: string | null | undefined): string | null {
-    if (!fileUrl || !fileUrl.includes("/storage/v1/object/")) return null;
-    const marker = `/${this.defaultBucket}/`;
+    if (!fileUrl) return null;
+    const marker = "/uploads/";
     const idx = fileUrl.indexOf(marker);
     if (idx === -1) return null;
 
@@ -97,25 +125,27 @@ export class UploadService {
   }
 
   /**
-   * Remove um arquivo do bucket do Supabase Storage a partir de seu path relativo.
+   * Remove um arquivo do volume local a partir de seu path relativo.
    */
   async deleteFile(filePath: string): Promise<boolean> {
     if (!filePath) return false;
 
-    const { error } = await supabase.storage
-      .from(this.defaultBucket)
-      .remove([filePath]);
-
-    if (error) {
-      console.error("Erro ao deletar arquivo no Supabase Storage:", error);
+    const normalized = filePath.replace(/^\/+/, "");
+    const fullPath = path.resolve(this.uploadRootDir, normalized);
+    if (!fullPath.startsWith(this.uploadRootDir)) {
       return false;
     }
 
-    return true;
+    try {
+      await fs.unlink(fullPath);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**
-   * Remove um arquivo do Supabase Storage a partir da URL pública (best-effort para limpeza de órfãos).
+   * Remove um arquivo local a partir da URL pública (best-effort para limpeza de órfãos).
    */
   async deleteByUrl(fileUrl: string | null | undefined): Promise<boolean> {
     try {

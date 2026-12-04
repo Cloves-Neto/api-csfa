@@ -1,7 +1,7 @@
 import multer from "multer";
 import { Request } from "express";
 
-// Armazena o arquivo temporariamente na memória RAM para stream / upload ao Supabase
+// Armazena o arquivo temporariamente na memória RAM para validação de Magic Bytes e gravação no volume local
 const storage = multer.memoryStorage();
 
 // Limite padrão de 50MB para imagens e mídias
@@ -89,5 +89,62 @@ export const uploadSchoolMaterial = multer({
     fileSize: 10 * 1024 * 1024, // 10MB
   },
   fileFilter: schoolMaterialFilter,
+});
+
+// Filtro estrito para Currículos (RN07: exclusivamente .pdf e .docx)
+const cvFilter = (
+  _req: Request,
+  file: Express.Multer.File,
+  cb: multer.FileFilterCallback
+) => {
+  const allowedMimeTypes = [
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ];
+  const lowerName = file.originalname.toLowerCase();
+  const allowedExt = lowerName.endsWith(".pdf") || lowerName.endsWith(".docx");
+
+  if (allowedMimeTypes.includes(file.mimetype) || allowedExt) {
+    cb(null, true);
+  } else {
+    cb(new Error("Formato inválido para currículo. Envie exclusivamente arquivos .pdf ou .docx."));
+  }
+};
+
+export const uploadCv = multer({
+  storage,
+  limits: {
+    fileSize: 10 * 1024 * 1024, // 10MB
+  },
+  fileFilter: cvFilter,
+});
+
+// Filtro exclusivo para imagens da Galeria
+const galleryImageFilter = (
+  _req: Request,
+  file: Express.Multer.File,
+  cb: multer.FileFilterCallback
+) => {
+  const allowedMimeTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "image/svg+xml",
+  ];
+
+  if (allowedMimeTypes.includes(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(new Error(`Tipo de arquivo inválido para galeria (${file.mimetype}). Envie apenas imagens.`));
+  }
+};
+
+export const uploadGallery = multer({
+  storage,
+  limits: {
+    fileSize: MAX_MEDIA_FILE_SIZE,
+  },
+  fileFilter: galleryImageFilter,
 });
 

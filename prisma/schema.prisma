@@ -64,6 +64,7 @@ model User {
   auditLogs      AuditLog[]
   submissionHistories ContactSubmissionHistory[]
   uploadedSchoolMaterials SchoolMaterial[] @relation("UserUploadedSchoolMaterial")
+  createdGalleryAlbums    GalleryAlbum[]   @relation("UserCreatedGalleryAlbum")
 
   coordinatorId  String?
   coordinator    User?            @relation("CoordinatorToProfessor", fields: [coordinatorId], references: [id])
@@ -138,7 +139,9 @@ model Post {
   slug         String     @unique
   excerpt      String?
   coverImageId String?
-  isEvent      Boolean?   @default(false)
+  isEvent      Boolean?      @default(false)
+  albumId      String?
+  album        GalleryAlbum? @relation(fields: [albumId], references: [id], onDelete: SetNull)
   status       PostStatus @default(DRAFT)
   authorId     String
   author       User       @relation("PostAuthor", fields: [authorId], references: [id], onDelete: Cascade)
@@ -359,5 +362,39 @@ model ContactSubmissionHistory {
 
   @@index([submissionId, createdAt])
   @@map("contact_submission_histories")
+}
+
+model GalleryAlbum {
+  id          String         @id @default(uuid())
+  title       String
+  slug        String         @unique
+  description String?
+  category    String         @default("Eventos")
+  coverUrl    String?
+  eventDate   DateTime       @default(now())
+  published   Boolean        @default(true)
+  createdById String?
+  createdBy   User?          @relation("UserCreatedGalleryAlbum", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  photos      GalleryPhoto[]
+  posts       Post[]
+
+  @@index([published, eventDate])
+  @@map("gallery_albums")
+}
+
+model GalleryPhoto {
+  id        String       @id @default(uuid())
+  albumId   String
+  album     GalleryAlbum @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  url       String
+  caption   String?
+  order     Int          @default(0)
+  createdAt DateTime     @default(now())
+
+  @@index([albumId, order])
+  @@map("gallery_photos")
 }
 

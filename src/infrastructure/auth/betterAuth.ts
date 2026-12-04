@@ -10,6 +10,7 @@ const DEFAULT_SECRET = "csfa_super_secret_jwt_key_dev_2026_x89a0b";
 const DEFAULT_ORIGINS = [
   "http://localhost:3000",
   "http://localhost:4000",
+  "https://app.colsaofrancisco.com.br",
   "https://cms.colsaofrancisco.com.br",
   "https://colsaofrancisco.com.br",
   "https://www.colsaofrancisco.com.br",
@@ -39,21 +40,6 @@ export function resolveTrustedOrigins(): string[] {
 
 const prisma = PrismaSinglentonConnection.getConnection();
 const emailProvider = new NodemailerEmailProvider();
-
-const socialProviders: Record<string, { clientId: string; clientSecret: string }> = {};
-if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
-  socialProviders.google = {
-    clientId: process.env.GOOGLE_CLIENT_ID,
-    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-  };
-}
-if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) {
-  socialProviders.github = {
-    clientId: process.env.GITHUB_CLIENT_ID,
-    clientSecret: process.env.GITHUB_CLIENT_SECRET,
-  };
-}
-
 const cookieDomain = process.env.COOKIE_DOMAIN?.trim();
 
 export const auth = betterAuth({
@@ -91,7 +77,6 @@ export const auth = betterAuth({
       );
     },
   },
-  ...(Object.keys(socialProviders).length > 0 ? { socialProviders } : {}),
   user: {
     additionalFields: {
       firstName: { type: "string", required: false },
@@ -108,7 +93,7 @@ export const auth = betterAuth({
       if (!requireInstitutional) return;
 
       const email = String(user.email || "").toLowerCase();
-      const allowed = email.endsWith("@colsaofrancisco.com.br") || email.endsWith("@colsaofranciso.com.br");
+      const allowed = email.endsWith("@colsaofrancisco.com.br");
       if (!allowed) {
         return {
           error: "INSTITUTIONAL_EMAIL_REQUIRED",

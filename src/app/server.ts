@@ -7,6 +7,7 @@ import PrismaSinglentonConnection from "../infrastructure/database/prisma/prisma
 import { auth, resolveTrustedOrigins } from "../infrastructure/auth/betterAuth";
 import { CronManager } from "./jobs/CronManager";
 import { authRateLimiter } from "./middlewares/rateLimitMiddleware";
+import { resolveUploadRootDir } from "./usecases/upload/UploadService";
 
 import AuthRouter from "../routers/AuthRouter";
 import UserRouter from "../routers/UserRouter";
@@ -16,6 +17,7 @@ import AgendaRouter from "../routers/AgendaRouter";
 import TagRouter from "../routers/TagRouter";
 import DashboardRouter from "../routers/DashboardRouter";
 import UploadRouter from "../routers/UploadRouter";
+import GalleryRouter from "../routers/GalleryRouter";
 import { notificationRouter } from "../routers/NotificationRouter";
 import { logRouter } from "../routers/LogRouter";
 import { schoolMaterialRouter } from "../routers/SchoolMaterialRouter";
@@ -48,6 +50,9 @@ app.all("/api/auth/*splat", authRateLimiter, toNodeHandler(auth));
 app.use(express.json({ limit: "25mb" }));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
+// Arquivos enviados (armazenamento local em volume persistente)
+app.use("/uploads", express.static(resolveUploadRootDir(), { maxAge: "7d", index: false }));
+
 // Routers legados e de domínio
 app.use("/auth", authRateLimiter, AuthRouter);
 app.use("/users", UserRouter);
@@ -58,6 +63,7 @@ app.use("/events", AgendaRouter); // Alias para conveniência
 app.use("/tags", TagRouter);
 app.use("/dashboard", DashboardRouter);
 app.use("/upload", UploadRouter);
+app.use("/gallery", GalleryRouter);
 app.use("/notifications", notificationRouter);
 app.use("/logs", logRouter);
 app.use("/materials", schoolMaterialRouter);
